@@ -27,6 +27,8 @@ import { siteRoot as SITE_ROOT, pDir as P_DIR, templateDir as TEMPLATE_DIR } fro
 import { FAVICON_PLACEHOLDER, relPrefix, faviconTags } from './lib/favicon.mjs';
 import { LOGO_PLACEHOLDER, inlineLogo } from './lib/logo.mjs';
 import { collectOutputs, writeOutputs } from './lib/site-index.mjs';
+/* 站点页脚：模板 + 样式表 → 生成物里也注入同一份（见 build/gen-footer.mjs） */
+import { injectCss as footerCss, injectBlock as footerBlock } from './lib/footer.mjs';
 import { extractThemeCss } from './lib/theme.mjs';
 import {
   chromeCss, chromeScript, siteNavHtml, tocAsideHtml, wrapClassOf, chromeBody, footRowHtml,
@@ -2890,7 +2892,9 @@ function buildBlogHome({ posts, archived = [], latestCount = 6 }) {
     throw new Error('博客首页模板里有没替换掉的占位符');
   }
 
-  fs.writeFileSync(path.join(srcDir, 'index.html'), html, 'utf8');
+  /* 站点页脚：和手写页面同一份模板（build/template/footer.html） */
+  const homeHtml = footerBlock(footerCss(html).html).html;
+  fs.writeFileSync(path.join(srcDir, 'index.html'), homeHtml, 'utf8');
   return { bytes: Buffer.byteLength(html, 'utf8'), tags: tags.length, latest: latest.length };
 }
 
@@ -2984,7 +2988,8 @@ async function main() {
   /* 输出 docs.html */
   const html = buildHtml({ groups, docs, cssHref: `./docs-md.css?v=${ASSET_VERSION}`, posts });
   const htmlPath = path.join(srcDir, 'docs.html');
-  fs.writeFileSync(htmlPath, html, 'utf8');
+  /* 站点页脚：和手写页面同一份模板（build/template/footer.html） */
+  fs.writeFileSync(htmlPath, footerBlock(footerCss(html).html).html, 'utf8');
 
   /* ── 静态文章页 /p/post/*.html + 订阅源 ──
      爬虫只认独立网址，所以每篇 .md 都要有一份自己的页面。

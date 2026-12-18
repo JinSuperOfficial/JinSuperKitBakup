@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智慧悬浮窗 SmartDock · 给老师的一份说明</title>
+<!--
+  给老师看的那份说明（投标书），和 意见书.html 同一套视觉：单文件、无外链、无字体、无 CDN。
+  口径：只讲「这是什么、怎么用、为什么不挡课件」，不写托盘 / 数据收集 / 技术术语。
+  改内容直接改这里；桌面那份 docx 由 build/make-bid-docx.py 生成，两边说法要一致。
+-->
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --paper:#FFFCF7; --card:#FFFFFF; --ink:#2E2A26; --soft:#635C53; --faint:#8C847A;
+  --line:#E7DFD3; --line2:#F2ECE2; --accent:#3964FE; --accent-soft:#EDF1FF;
+  --clay:#A8501F; --clay-soft:#FBEEE6; --olive:#4A6234; --olive-soft:#EFF3E7;
+  --r-xs:6px; --r-sm:8px; --r-md:10px; --r-lg:12px;
+  --sd:0 1px 2px rgba(46,42,38,.05), 0 10px 28px -14px rgba(46,42,38,.18);
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+body{margin:0;color:var(--ink);background:var(--paper);
+  font:16px/1.8 "Segoe UI",system-ui,-apple-system,"Microsoft YaHei","PingFang SC",sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto 0;height:360px;pointer-events:none;z-index:0;
+  background:radial-gradient(760px 280px at 16% -10%, rgba(57,100,254,.09), transparent 70%)}
+.wrap{max-width:820px;margin:0 auto;padding:0 24px;position:relative;z-index:1}
+
+header.top2{padding:52px 0 26px;border-bottom:1px solid var(--line2)}
+h1{font-size:clamp(27px,3.6vw,38px);line-height:1.28;margin:0;letter-spacing:-.01em}
+.sub{color:var(--soft);font-size:15px;margin:10px 0 0}
+.who{margin-top:16px;font-size:13px;color:var(--faint)}
+.rule{margin-top:22px;display:flex;align-items:center;gap:10px}
+.rule i{flex:1;height:1px;background:var(--line)}
+
+section{padding:26px 0 4px;border-bottom:1px solid var(--line2)}
+section:last-of-type{border-bottom:0}
+h2{font-size:19px;margin:0 0 8px;letter-spacing:.01em;display:flex;align-items:baseline;gap:10px}
+h2 i{font-style:normal;font:700 12px/1 var(--mono);color:var(--accent);background:var(--accent-soft);
+  border-radius:5px;padding:4px 7px;letter-spacing:.06em}
+p{margin:8px 0 0}
+ul{margin:10px 0 0;padding-left:20px}
+li{margin:6px 0}
+b{font-weight:650}
+code{font-family:var(--mono);font-size:.88em;background:#fff;border:1px solid var(--line2);
+  border-radius:5px;padding:1px 5px;color:var(--soft)}
+.lead{font-size:16.5px;line-height:1.85;color:var(--ink)}
+
+/* 一体机示意 */
+.scr{position:relative;aspect-ratio:16/9;margin:16px 0 0;border-radius:var(--r-lg);overflow:hidden;
+  border:1px solid #DCD3C5;background:linear-gradient(160deg,#F8F4ED,#EFE8DC)}
+.scr__fake{position:absolute;inset:0;padding:56px 52px 26px}
+.scr__fake b{display:block;font-size:11px;font-weight:600;color:#C3B9A8;margin-bottom:8px}
+.scr__fake i{display:block;height:6px;border-radius:3px;background:#E9E1D4;margin:6px 0}
+.scr__zone{position:absolute;border:1px dashed #D9A38C;border-radius:8px;background:rgba(251,238,230,.5);
+  color:#A8501F;font-size:8.5px;line-height:1.2;display:flex;align-items:center;justify-content:center;
+  text-align:center;padding:1px}
+.scr__zone--l{left:7px;top:30%;width:34px;height:40%}
+.scr__zone--r{right:7px;top:30%;width:30px;height:40%}
+.scr__zone--b{bottom:6px;left:50%;transform:translateX(-50%);width:32%;height:18px}
+.scr__top{position:absolute;left:14px;top:7px;right:52%;height:32px;border-radius:8px;background:#FFFCF7;
+  border:1px solid #E7DFD3;box-shadow:0 8px 18px -10px rgba(46,42,38,.4);display:flex;align-items:center;
+  gap:7px;padding:0 9px;font-family:"Microsoft YaHei",system-ui;font-size:11px;color:#2E2A26;z-index:3}
+.scr__top .dot{width:14px;height:14px;border-radius:4px;background:var(--accent-soft);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.scr__top .dot svg{width:10px;height:10px}
+.scr__top b{font-size:12.5px}
+.scr__top em{font-style:normal;color:var(--accent);font-size:10.5px;font-weight:600}
+.scr__top .sp{width:1px;height:12px;background:#E7DFD3}
+.scr__top .nx{color:#4A443C;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scr__top .tq{display:flex;align-items:center;gap:3px;font-size:9.5px;border-radius:999px;padding:2px 6px;
+  border:1px solid #F0D6C6;background:#FBEEE6;color:#A8501F;white-space:nowrap}
+.scr__top .tq i{width:4px;height:4px;border-radius:50%;background:#E9A23B}
+.scr__top .clk{margin-left:auto;font:10px/1 var(--mono);color:#6B635A}
+.scr__top .mode{margin-left:4px;color:#A9A29A;font-size:11px}
+.scr__foot{position:absolute;right:10px;bottom:6px;font:8.5px/1 var(--mono);color:#BCB2A2;letter-spacing:.16em}
+
+/* 目录条 */
+.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(10px);background:rgba(255,252,247,.88);
+  border-bottom:1px solid var(--line2)}
+.top .in{max-width:820px;margin:0 auto;padding:8px 24px;display:flex;gap:14px;align-items:center}
+.top .brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px;white-space:nowrap}
+.top .brand svg{width:18px;height:18px;color:var(--accent)}
+.top nav{margin-left:auto;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.top nav::-webkit-scrollbar{display:none}
+.top nav a{font-size:12.5px;color:var(--soft);padding:5px 8px;border-radius:var(--r-sm);white-space:nowrap;text-decoration:none}
+.top nav a:hover{background:var(--accent-soft);color:var(--accent)}
+@media (max-width:720px){ .top .brand span{display:none} }
+
+/* 一天的时间线（静态示意） */
+.day{margin-top:14px;border:1px solid var(--line);border-radius:var(--r-md);background:#fff;padding:14px 14px 10px;overflow-x:auto}
+.day__bar{position:relative;height:34px;min-width:560px;border-radius:6px;background:#F5F1E9;overflow:hidden}
+.day__b{position:absolute;top:3px;bottom:3px;border-radius:4px;display:flex;align-items:center;justify-content:center;
+  font-size:9px;color:#4A443C;background:#EFF1F8;border:1px solid #DFE3F0;white-space:nowrap}
+.day__b.rest{background:#EFF3E7;border-color:#D8E2C7;color:#4A6234}
+.day__b.self{background:#FBEEE6;border-color:#F0D6C6;color:#8C4520}
+.day__b.me{outline:2px solid var(--accent);outline-offset:-2px}
+.day__hours{display:flex;justify-content:space-between;font:10.5px/1 var(--mono);color:#A9A29A;margin-top:5px;min-width:560px}
+
+/* 三个形态并排 */
+.forms{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:12px;margin-top:14px;align-items:stretch}
+@media (max-width:680px){ .forms{grid-template-columns:1fr} }
+.form{border:1px solid var(--line);border-radius:var(--r-md);background:#fff;padding:12px;text-align:center}
+.form .ph{height:64px;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.form .bar{width:86%;height:16px;border-radius:4px;background:var(--accent-soft);border:1px solid #B9C6F7}
+.form .rail{width:14px;height:56px;border-radius:4px;background:var(--accent-soft);border:1px solid #B9C6F7;margin-left:auto}
+.form .card{width:60px;height:44px;border-radius:5px;background:var(--accent-soft);border:1px solid #B9C6F7}
+.form b{display:block;font-size:13px}
+.form span{font-size:12px;color:var(--soft);line-height:1.5}
+
+/* 四样信息 */
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+@media (max-width:680px){ .facts{grid-template-columns:repeat(2,1fr)} }
+.fact{border:1px solid var(--line);border-radius:var(--r-md);background:#fff;padding:12px 13px}
+.fact b{display:block;font-size:13px;margin-bottom:3px}
+.fact span{font-size:12.5px;color:var(--soft);line-height:1.55}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
+.wrapt{overflow-x:auto}
+th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line2);vertical-align:top}
+th{font-size:12px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase;font-weight:650}
+td:first-child{white-space:nowrap;font-weight:650;width:72px}
+tr:last-child td{border-bottom:0}
+
+/* 步骤 */
+ol.steps{margin:12px 0 0;padding:0;list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;position:relative;padding-left:34px;margin:10px 0;font-size:15px}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:2px;width:22px;height:22px;border-radius:50%;
+  background:var(--accent-soft);color:var(--accent);font:700 11px/22px var(--mono);text-align:center}
+
+.note{margin:14px 0 0;background:#fff;border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:var(--r-sm);padding:11px 13px;font-size:13.5px;color:var(--soft);line-height:1.7}
+.note b{color:var(--ink)}
+
+details{border:1px solid var(--line);border-radius:var(--r-sm);background:#fff;margin:8px 0 0;padding:9px 12px}
+details summary{cursor:pointer;font-size:14px;font-weight:600;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"＋";float:right;color:var(--faint);font-weight:400}
+details[open] summary::after{content:"－"}
+details p{font-size:13.5px;color:var(--soft);margin:6px 0 0}
+
+footer{padding:26px 0 56px;color:var(--faint);font-size:13px;display:flex;flex-wrap:wrap;gap:6px 16px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{
+  body{background:#fff} body::before{display:none}
+  .wrap{max-width:none;padding:0}
+  section{page-break-inside:avoid}
+  .scr{box-shadow:none}
+  details{page-break-inside:avoid}
+  footer{padding-bottom:0}
+}
+</style>
+</head>
+<body>
+
+<div class="top"><div class="in">
+  <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 14.5h4.6l1.1 2.2h6.6l1.1-2.2H21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>SmartDock 说明</span></span>
+  <nav aria-label="目录">
+    <a href="#s1">它是什么</a><a href="#s2">长什么样</a><a href="#s3">能看到什么</a>
+    <a href="#s4">一天里</a><a href="#s5">四个按钮</a><a href="#s6">怎么用</a>
+    <a href="#s7">不挡课件</a><a href="#s8">四件事</a><a href="#s9">不动机器</a>
+    <a href="#s10">要点头的</a><a href="#s12">速查</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+  <header class="top2">
+    <h1>智慧悬浮窗 SmartDock</h1>
+    <p class="sub">给老师的一份说明 —— 它是什么、怎么用、为什么不挡课件</p>
+    <p class="who">811 班 · 金旭　|　2026 年 11 月　|　装在班级一体机上的一个小程序</p>
+    <div class="rule"><i></i></div>
+  </header>
+
+  <section id="s1">
+    <h2><i>01</i>它是什么</h2>
+    <p class="lead"><b>一句话：</b>它是一条贴在屏幕最边上的小条，随时告诉你「这节课还剩几分钟、下节课是什么、什么时候该去吃饭」，
+      顺手还能打开作业、在屏幕上写字。不装驱动、不改系统、不弹窗；全屏放课件时它会自己让开。</p>
+  </section>
+
+  <section id="s2">
+    <h2><i>02</i>它长什么样、待在哪儿</h2>
+    <p>默认就长这样 —— 贴在屏幕最上面，占左边一小段，课件的主体部分一点不碰。屏幕两侧那两条工具条、最下面的 SEEWO 任务栏，
+      它都主动绕开。</p>
+
+    <div class="scr">
+      <div class="scr__fake"><b>课件内容</b><i style="width:62%"></i><i style="width:80%"></i><i style="width:45%"></i></div>
+      <div class="scr__zone scr__zone--l"><span>工具条<br>不占</span></div>
+      <div class="scr__zone scr__zone--r"><span>不占</span></div>
+      <div class="scr__zone scr__zone--b"><span>任务栏不占</span></div>
+      <div class="scr__top">
+        <span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 14.5h4.6l1.1 2.2h6.6l1.1-2.2H21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <b>美术</b><em>剩余 12 min</em>
+        <span class="sp"></span><span class="nx">下节课 午休 · 11:45</span>
+        <span class="tq"><i></i>三楼 第3位</span>
+        <span class="clk">11:33</span>
+      </div>
+      <div class="scr__foot">SEEWO</div>
+    </div>
+    <p style="font-size:12.5px;color:var(--faint)">※ 示意图，比例和字号不代表真机；实际大小按屏幕分辨率算。</p>
+
+    <p style="margin-top:16px">需要更大的字、更多信息时，点一下就能换成另外两种样子，换过会记住：</p>
+    <div class="forms">
+      <div class="form"><div class="ph"><div class="bar"></div></div><b>顶栏（默认）</b><span>贴在上沿，不挡课件</span></div>
+      <div class="form"><div class="ph"><div class="rail"></div></div><b>侧栏</b><span>右边一条竖的，最省地方</span></div>
+      <div class="form"><div class="ph"><div class="card"></div></div><b>小卡片</b><span>左上角一张卡，信息最全</span></div>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2><i>03</i>上面能看到什么</h2>
+    <div class="facts">
+      <div class="fact"><b>当前科目</b><span>和这节课还剩几分钟（那圈「越用越少」的进度）</span></div>
+      <div class="fact"><b>下节课</b><span>是什么、几点开始；今天没了就说明天</span></div>
+      <div class="fact"><b>现在的钟点</b><span>对表用，和铃声同步</span></div>
+      <div class="fact"><b>排队到哪了</b><span>饭点最有用：轮到我们班会变绿并「叮」一声</span></div>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2><i>04</i>一天里它会怎么变</h2>
+    <p>它跟着课表走，不用人管。下面这条就是 811 班的星期一（示意）：</p>
+    <div class="day">
+      <div class="day__bar">
+        <div class="day__b" style="left:9%;width:11%">早自修</div>
+        <div class="day__b" style="left:20%;width:9%">数学</div>
+        <div class="day__b" style="left:32%;width:9%">科学</div>
+        <div class="day__b" style="left:44%;width:9%">英语</div>
+        <div class="day__b rest" style="left:56%;width:9%">午休</div>
+        <div class="day__b rest" style="left:65%;width:6%">午自修</div>
+        <div class="day__b" style="left:71%;width:9%">社会</div>
+        <div class="day__b rest" style="left:80%;width:7%">晚饭</div>
+        <div class="day__b rest" style="left:87%;width:6%">晚自修</div>
+        <div class="day__b self" style="left:93%;width:5%">晚读</div>
+      </div>
+      <div class="day__hours"><span>07:30</span><span>09:00</span><span>10:30</span><span>12:00</span><span>13:30</span><span>15:00</span><span>16:30</span><span>18:00</span></div>
+    </div>
+    <ul>
+      <li><b>上课时：</b>写科目和「还剩几分钟」，那圈进度会一点点走完。</li>
+      <li><b>11:45–12:20：</b>写「午休」；<b>12:20</b> 一到，变成「午自修」，同时响一声短铃。</li>
+      <li><b>17:00–17:25：</b>写「晚饭」；<b>17:25</b> 变成「晚自修」，再响一声。</li>
+      <li><b>饭点前后：</b>多出一条排队带（见左边），轮到我们班会变绿并「叮」一声。</li>
+    </ul>
+  </section>
+
+  <section id="s5">
+    <h2><i>05</i>四个按钮各做什么</h2>
+    <div class="wrapt">
+      <table>
+        <thead><tr><th>按钮</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td>抽选</td><td>随机点一个同学。名单就是班里那 51 个人，和网页上的抽选一样。</td></tr>
+          <tr><td>作业</td><td>打开作业页：今天各科布置了什么、有没有勾掉。网不好也能看，因为程序里带着一份。</td></tr>
+          <tr><td>批注</td><td>在整个屏幕上写字：红笔、橡皮、清空。写完点右键或按 Esc 就退出来，课件上什么痕迹都不留。</td></tr>
+          <tr><td>设置</td><td>开机自启、显示层级、顶栏还是侧栏、响铃开不开。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s6">
+    <h2><i>06</i>怎么用（三步就够）</h2>
+    <ol class="steps">
+      <li>开机就在屏幕上，不用点任何东西。</li>
+      <li>要看细节就点一下小条，展开成卡片；再点「收起」回到小条。</li>
+      <li>写板书时点最右边那个「—」，整条收成一根细线，只剩时间；再点回来。</li>
+    </ol>
+    <p class="note">要停掉它：设置里选「退出」，或者直接右键小条。它不占任务栏、不常驻后台联网。</p>
+  </section>
+
+  <section id="s7">
+    <h2><i>07</i>为什么它不会挡课件</h2>
+    <ul>
+      <li><b>让位：</b>全屏放课件、放视频的时候，它会自动退到后面去；退出全屏再回来。</li>
+      <li><b>占位：</b>只占屏幕上沿一小段，或者右边一条；中间整块留给课件。</li>
+      <li><b>安静：</b>不出消息框、不抢焦点、不自己打开网页；只有点按钮才动。</li>
+      <li><b>随时能收：</b>想要它消失，点细线、切侧栏，或者设置里退出，都是一下的事。</li>
+    </ul>
+  </section>
+
+  <section id="s8">
+    <h2><i>08</i>老师可能关心的四件事</h2>
+    <div class="wrapt">
+      <table>
+        <thead><tr><th>问题</th><th>回答</th></tr></thead>
+        <tbody>
+          <tr><td>会不会挡课件</td><td>只占最上面一小段或右边一条；全屏放课件时自动退到后面。</td></tr>
+          <tr><td>要不要联网</td><td>不用。课表、名单、作业都打包在程序里；只有「排队」这一项需要连校内那台服务器，
+              连不上就显示「离线」，其它照常。</td></tr>
+          <tr><td>要不要管理员</td><td>不要。装在自己的用户目录里，不动系统设置、不装驱动。</td></tr>
+          <tr><td>怎么让它消失</td><td>点「—」收成细线、切到侧栏，或者设置里「退出」。第二天开机它自己回来（可以关掉自启）。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s9">
+    <h2><i>09</i>它不会动学校的东西</h2>
+    <p>单文件，绿色程序，拷过去就能用；删掉就等于卸载干净，不留东西。学校的网站、作业页、班级名单
+      <b>都保持原样</b>，不新增页面、不改动任何一页。它只看「现在几点、课表排到哪一节、饭点叫到哪个班」，其余一律不碰。</p>
+  </section>
+
+  <section id="s10">
+    <h2><i>10</i>需要老师点头的只有三件小事</h2>
+    <ol class="steps">
+      <li>把它放到班里那台一体机上（当前用户目录里，不需要管理员密码）。</li>
+      <li>允许开机自动启动，这样上课前它已经在了。</li>
+      <li>同意它待在左上角那条位置；如果想换角落，告诉我就行。</li>
+    </ol>
+  </section>
+
+  <section id="s11">
+    <h2><i>11</i>交付与维护</h2>
+    <p>装好之后是三样：一个安装包、一份一页纸的用法说明、以及我这里随时能改。
+      后面要改，只发一个几 MB 的补丁包，不用重装整个程序；有意见也可以直接说，我按周更新一次。</p>
+  </section>
+
+  <section id="s12">
+    <h2><i>12</i>一页速查</h2>
+    <div class="wrapt">
+      <table>
+        <thead><tr><th>想做的事</th><th>怎么做</th></tr></thead>
+        <tbody>
+          <tr><td>看还剩几分钟</td><td>直接看最上面那条（或右边竖条）</td></tr>
+          <tr><td>看下节课</td><td>同上；今天没了会写「明天」</td></tr>
+          <tr><td>看作业</td><td>点「作业」图标</td></tr>
+          <tr><td>随机点名</td><td>点「骰子」图标</td></tr>
+          <tr><td>在屏幕上写字</td><td>点「笔」，写完右键或 Esc 退出</td></tr>
+          <tr><td>换样子</td><td>点「—」收成细线；设置里切顶栏 / 侧栏 / 小卡片</td></tr>
+          <tr><td>彻底停掉</td><td>设置 →「退出」</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2><i>附</i>几个常见问题</h2>
+    <details open><summary>找不到它了？</summary><p>右下角没有图标、任务栏里也看不到，是正常的 —— 它就该待在那一条里。看屏幕最上面或者右边。</p></details>
+    <details><summary>会不会偷偷联网？</summary><p>不会。它是本机程序，不上传任何东西；作业页那份数据是打包时带在程序里的。</p></details>
+    <details><summary>会不会挡住课件？</summary><p>不会。全屏时它自动让开；不是全屏时也只占最上面一小段或右边一条。</p></details>
+    <details><summary>怎么彻底关掉？</summary><p>设置里点「退出」，或者删掉安装目录即可，屏幕和系统都恢复原样。</p></details>
+  </section>
+
+  <footer>
+    <span>智慧悬浮窗 SmartDock · 说明</span><span>·</span><span>811 班 金旭</span><span>·</span><span>2026-11</span>
+  </footer>
+</div>
+
+</body>
+</html>

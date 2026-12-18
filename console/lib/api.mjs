@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  DEFAULT_SETTINGS, archiveDirOf, assertInside, exists, isDir, isFile, paraDirOf,
+  DEFAULT_SETTINGS, archiveDirOf, assertInside, consoleDir, exists, isDir, isFile, paraDirOf,
   pDir, resolveSitePath, siteRoot, toPRelative, toSiteHref, workspaceRoot,
 } from './paths.mjs';
 import {
@@ -29,6 +29,7 @@ import * as links from './links.mjs';
 import * as pages from './pages.mjs';
 import * as preview from './preview.mjs';
 import * as hwk from './hwk.mjs';
+import { planImport, findDefaultSource, defaultShotPath, resolveUserPath } from '../../build/lib/hwk-source.mjs';
 import { loadConfig, describeConfig, INBOX_ROOTS } from '../../sync/lib/config.mjs';
 import { createTransport } from '../../sync/lib/transport.mjs';
 import { collectState, versionOf } from '../../sync/lib/state.mjs';
@@ -1260,4 +1261,93 @@ export async function postHwkReindex(body = {}) {
   const res = await hwk.rebuildManifests(Number.isFinite(preview) && preview > 0 ? { preview } : {});
   if (res.skipped) throw err('清单生成器跑不了：' + res.reason, 500);
   return { ...res, list: hwk.listRecords() };
+}
+
+/* ── 从作业编辑器同步（apply → 部署 → 截图） ──
+   计划的纯逻辑在 build/lib/hwk-source.mjs（CLI 用的是同一份），
+   长任务走 jobs（`hwksync` 管线，一个步骤里跑完 apply / 部署 / 截图）。
+   截图在 console/shots/ 留一份，面板直接 `<img src="/shots/…">` 看。 */
+
+export const HWK_SHOTS_DIR = path.join(consoleDir, 'shots');
+const HWK_LAST_FILE = path.join(HWK_SHOTS_DIR, 'last.json');
+
+function listHwkShots() {
+  let names = [];
+  try { names = fs.readdirSync(HWK_SHOTS_DIR).filter((n) => /\.png$/i.test(n)); } catch { return []; }
+  return names.map((name) => {
+    const file = path.join(HWK_SHOTS_DIR, name);
+    let st = null;
+    try { st = fs.statSync(file); } catch { /* 忽略 */ }
+    const m = /hwk-(\d{4}-\d{2}-\d{2})\.png$/i.exec(name);
+    return {
+      name,
+      url: '/shots/' + encodeURIComponent(name),
+      bytes: st ? st.size : 0,
+      mtime: st ? st.mtimeMs : 0,
+      date: m ? m[1] : '',
+    };
+  }).sort((a, b) => b.mtime - a.mtime);
+}
+
+function readHwkLast() {
+  try { return JSON.parse(fs.readFileSync(HWK_LAST_FILE, 'utf8')); } catch { return null; }
+}
+
+/** GET /api/hwk/sync —— 默认来源 / 截图位置 / 逐天计划 / 已有截图 */
+export function getHwkSync() {
+  const found = findDefaultSource();
+  const shot = defaultShotPath();
+  const plan = found.found
+    ? planImport(found.dir, hwk.HWK_DIR)
+    : { ok: false, sourceDir: '', siteDir: hwk.HWK_DIR, entries: [], errors: ['没找到作业来源目录（hwk-*.json）'], counts: { add: 0, update: 0, same: 0, stale: 0, bad: 0 }, latestDate: '' };
+  return {
+    ok: found.found,
+    error: found.found ? '' : '没找到作业来源目录（hwk-*.json）。可以手动填一个，或设 JINS_HWK_SOURCE。',
+    source: found,
+    shot,
+    plan,
+    shots: listHwkShots(),
+    last: readHwkLast(),
+  };
+}
+
+/** POST /api/hwk/sync/plan —— 对指定来源预检（不写） */
+export function postHwkSyncPlan(body = {}) {
+  const from = String((body && body.from) || '').trim();
+  const found = from ? { dir: resolveUserPath(from), candidates: [resolveUserPath(from)], found: true } : findDefaultSource();
+  if (!from && !found.found) throw err('没找到作业来源目录，先填一个再预检');
+  if (!isDir(found.dir)) throw err('来源目录不存在：' + found.dir);
+  const plan = planImport(found.dir, hwk.HWK_DIR);
+  return { ok: plan.ok, source: { dir: found.dir, found: true }, plan };
+}
+
+/** POST /api/hwk/sync —— 起「作业同步」作业（导入 → 部署 → 截图） */
+export function postHwkSync(body = {}) {
+  const fromArg = String((body && body.from) || '').trim();
+  const found = fromArg ? { dir: resolveUserPath(fromArg), found: true } : findDefaultSource();
+  if (!found.found || !isDir(found.dir)) throw err('作业来源目录不存在：' + (found.dir || '（没找到）'));
+
+  let out = String((body && body.out) || '').trim();
+  if (!out) out = defaultShotPath();
+  out = resolveUserPath(out);
+  if (!/\.png$/i.test(out)) out += '.png';
+  try { fs.mkdirSync(path.dirname(out), { recursive: true }); }
+  catch (e) { throw err('截图的目录建不了：' + (e && e.message ? e.message : e)); }
+
+  const flags = { from: found.dir, out };
+  if (body && body.force) flags.force = true;
+  if (body && body.noDeploy) flags.noDeploy = true;
+  if (body && body.noShot) flags.noShot = true;
+
+  const started = jobs.startJob({
+    pipeline: 'hwksync',
+    flags,
+    label: '作业同步 · ' + path.basename(found.dir),
+  });
+  return { ok: true, ...started, from: found.dir, out };
+}
+
+/** GET /api/hwk/shots —— 控制台里那几张截图 */
+export function getHwkShots() {
+  return { ok: true, shots: listHwkShots(), last: readHwkLast() };
 }

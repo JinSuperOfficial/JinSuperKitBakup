@@ -98,6 +98,11 @@ const ROUTES = {
   'GET /api/hwk/record': (q) => api.getHwkRecord(q),
   'POST /api/hwk/save': (q, b) => api.postHwkSave(b),
   'POST /api/hwk/reindex': (q, b) => api.postHwkReindex(b),
+  /* 作业同步：预检 / 起作业（apply → 部署 → 截图）/ 截图列表 */
+  'GET /api/hwk/sync': () => api.getHwkSync(),
+  'POST /api/hwk/sync/plan': (q, b) => api.postHwkSyncPlan(b),
+  'POST /api/hwk/sync': (q, b) => api.postHwkSync(b),
+  'GET /api/hwk/shots': () => api.getHwkShots(),
 };
 
 /* ── 静态资源类型 ──
@@ -186,6 +191,17 @@ const server = http.createServer(async (req, res) => {
     if (f) { sendFile(req, res, f); return; }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('没装 mermaid（预览里 mermaid 围栏不会渲染）。\n在 build/ 里跑：npm i mermaid\n');
+    return;
+  }
+
+  /* 作业同步截的图（console/shots/，不进站点、不上传）：只开放这个目录，
+     URL 是 /shots/<名字>.png，别把整个 console/ 当静态根（里面有 state.json）。 */
+  if (urlPath.startsWith('/shots/')) {
+    const root = path.resolve(api.HWK_SHOTS_DIR);
+    const file = path.resolve(root, urlPath.slice('/shots/'.length));
+    if (file.startsWith(root + path.sep) && isFile(file)) { sendFile(req, res, file); return; }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404 ' + urlPath);
     return;
   }
 

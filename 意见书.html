@@ -1,0 +1,1173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartDock 2.0 意见书 · 智慧悬浮窗</title>
+<!--
+  这个文件是「意见书」，和 cad.html 一样放在仓库根目录：prep-deploy 只镜像
+  jinsuper.rth1.xyz/，根目录的 html 不会被上传，也不会进 部署.cmd 的包。
+  单文件、无外链、无字体、无 CDN；所有图形是 CSS/inline SVG，数据取自 2026-11-10
+  对 10.132.14.62:2026（昆阳三中叮铃开饭系统 v1.5）的真实探测结果。
+-->
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --paper:#FFFCF7; --card:#FFFFFF; --ink:#2E2A26; --soft:#635C53; --faint:#8C847A;
+  --line:#E7DFD3; --line2:#F2ECE2; --accent:#3964FE; --accent-soft:#EDF1FF;
+  --olive:#5E7842; --olive-soft:#EFF3E7; --clay:#A8501F; --clay-soft:#FBEEE6;
+  --red:#B03A2E; --red-soft:#FAEAE8;
+  --r-xs:6px; --r-sm:8px; --r-md:10px; --r-lg:12px;
+  --sd:0 1px 2px rgba(46,42,38,.05), 0 10px 28px -14px rgba(46,42,38,.18);
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace;
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; color:var(--ink); background:var(--paper);
+  font:16px/1.75 "Segoe UI",system-ui,-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;
+  font-feature-settings:"kern" 1;
+}
+body::before{
+  content:""; position:fixed; inset:0 0 auto 0; height:460px; pointer-events:none; z-index:0;
+  background:radial-gradient(900px 320px at 18% -8%, rgba(57,100,254,.10), transparent 70%),
+             radial-gradient(700px 260px at 88% -4%, rgba(168,80,31,.07), transparent 72%);
+}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1020px;margin:0 auto;padding:0 24px;position:relative;z-index:1}
+
+/* ── 顶栏 ───────────────────────────────────────────── */
+.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(10px);background:rgba(255,252,247,.86);
+     border-bottom:1px solid var(--line2)}
+.top__in{max-width:1020px;margin:0 auto;padding:10px 24px;display:flex;gap:16px;align-items:center}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:.01em;white-space:nowrap}
+.brand svg{width:22px;height:22px;color:var(--accent)}
+nav{margin-left:auto;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{font-size:13.5px;color:var(--soft);padding:6px 9px;border-radius:var(--r-sm);white-space:nowrap}
+nav a:hover{background:var(--accent-soft);color:var(--accent);text-decoration:none}
+@media (max-width:720px){ .brand span{display:none} nav a{font-size:13px;padding:6px 7px} }
+
+/* ── 章节 ───────────────────────────────────────────── */
+.hero{padding:64px 0 44px}
+.kicker{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;letter-spacing:.12em;
+        text-transform:uppercase;color:var(--clay);font-weight:650}
+.kicker::before{content:"";width:22px;height:2px;background:var(--clay);border-radius:2px}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.22;margin:14px 0 0;letter-spacing:-.01em;font-weight:700}
+.lede{font-size:18px;line-height:1.8;color:var(--soft);max-width:760px;margin:16px 0 0}
+.meta{margin-top:26px;display:flex;flex-wrap:wrap;gap:8px 10px;font-size:13px;color:var(--faint)}
+.meta code{font-family:var(--mono);font-size:12.5px;background:#fff;border:1px solid var(--line);
+           border-radius:var(--r-xs);padding:2px 7px;color:var(--soft)}
+.verdict{margin:30px 0 0;display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}
+@media (max-width:840px){ .verdict{grid-template-columns:1fr} }
+.verdict div{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px;
+             box-shadow:0 1px 0 rgba(46,42,38,.03)}
+.verdict b{display:block;font-size:14px;color:var(--ink);margin-bottom:3px}
+.verdict p{margin:0;font-size:13.5px;line-height:1.65;color:var(--soft)}
+
+section.sec{padding:52px 0 8px;border-top:1px solid var(--line2);margin-top:36px}
+.sec-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sec-n{font:600 13px/1 var(--mono);color:var(--accent);background:var(--accent-soft);
+       border-radius:var(--r-xs);padding:5px 7px;letter-spacing:.04em}
+h2{font-size:clamp(23px,2.6vw,29px);line-height:1.3;margin:0;letter-spacing:-.005em}
+.sub{color:var(--soft);font-size:15.5px;margin:12px 0 0;max-width:780px}
+h3{font-size:16.5px;margin:34px 0 8px;letter-spacing:.01em}
+p{margin:12px 0 0;color:var(--ink)}
+p.dim,li.dim{color:var(--soft)}
+ul,ol{margin:10px 0 0;padding-left:22px}
+li{margin:6px 0}
+code{font-family:var(--mono);font-size:.9em;background:#fff;border:1px solid var(--line2);
+     border-radius:5px;padding:1px 5px;color:var(--soft)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start;margin-top:18px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+@media (max-width:860px){ .g2,.g3{grid-template-columns:1fr} }
+
+/* ── 卡片 / 图例 ────────────────────────────────────── */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:16px 18px;box-shadow:var(--sd)}
+.panel h4{margin:0 0 6px;font-size:14px}
+.panel p{margin:6px 0 0;font-size:13.5px;color:var(--soft);line-height:1.65}
+.cap{font-size:12.5px;color:var(--faint);margin:8px 2px 0;line-height:1.6}
+.note{margin:18px 0 0;background:#fff;border:1px solid var(--line);border-left:3px solid var(--accent);
+      border-radius:var(--r-sm);padding:12px 14px;font-size:14px;color:var(--soft);line-height:1.7}
+.note b{color:var(--ink)}
+.warnbox{margin:18px 0 0;background:var(--clay-soft);border:1px solid #F0D6C6;border-left:3px solid var(--clay);
+      border-radius:var(--r-sm);padding:12px 14px;font-size:14px;color:#7A3A15;line-height:1.7}
+.warnbox b{color:#5F2C0F}
+
+.tblwrap{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;margin:16px 0 0;font-size:13.5px}
+.tbl th,.tbl td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+.tbl th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:650}
+.tbl td:first-child{white-space:nowrap}
+.tbl code{white-space:nowrap}
+.tbl tr:last-child td{border-bottom:0}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px;font-size:13px;color:var(--soft)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:1px}
+.sw-white{border:1.5px solid #B9B1A6;background:#fff}
+.sw-orange{background:#E9A23B}
+.sw-green{background:#4E9A4E}
+.sw-red{background:#C0523F}
+
+/* ── 悬浮窗模拟 ─────────────────────────────────────── */
+.stage{position:relative;border-radius:var(--r-lg);border:1px solid var(--line);
+       background:
+         linear-gradient(150deg,#F3EEE5,#E9E2D5 55%,#EFE9DF);
+       padding:26px;display:flex;justify-content:center;align-items:flex-start;min-height:300px;overflow:hidden}
+.stage::after{content:"桌面";position:absolute;left:12px;bottom:10px;font-size:11px;color:#9A9184;letter-spacing:.14em}
+.dockwrap{zoom:1.32}
+.dock{width:300px;background:#FFFCF7;border:1px solid #E7DFD3;border-radius:12px;
+      box-shadow:0 12px 30px -12px rgba(46,42,38,.36),0 1px 0 rgba(255,255,255,.9) inset;
+      padding:9px 14px 14px;position:relative;
+      font-family:"Microsoft YaHei","Segoe UI",system-ui,sans-serif;color:#2E2A26;
+      transition:height .18s ease}
+.dock__hd{display:flex;align-items:center;height:19px;margin-bottom:5px}
+.dock__hd span{font-size:12px;color:#6B635A;letter-spacing:.01em}
+.dock__chev{margin-left:auto;color:#A9A29A;display:flex;align-items:center}
+.dock__chev svg{width:14px;height:14px}
+.dock__cur{display:flex;align-items:baseline;gap:7px;min-height:32px}
+.dock__k{font-size:11px;color:#6B635A;flex:0 0 auto}
+.dock__v{font-size:20px;font-weight:700;line-height:1.25;letter-spacing:.01em;
+         flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dock__t{font-size:11px;color:#A9A29A;flex:0 0 auto}
+.dock__rem{margin-left:auto;font-size:12px;color:#3964FE;font-weight:600;flex:0 0 auto}
+.dock__row{display:flex;align-items:baseline;gap:7px;margin-top:6px;min-height:19px}
+.dock__next{font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dock__time{font-size:13px;color:#6B635A;margin-top:5px;display:flex;gap:10px;align-items:baseline}
+.dock__time #dBadge{margin-left:auto;color:#8C847A;font-size:11.5px;white-space:nowrap}
+.dock__btns{display:flex;gap:8px;margin-top:9px}
+.dock__btns button{height:30px;border-radius:8px;border:1px solid #E7DFD3;background:#fff;color:#2E2A26;
+      font:13px/1 "Microsoft YaHei",system-ui,sans-serif;cursor:default;display:flex;align-items:center;justify-content:center}
+.dock__btns .pri{background:#3964FE;border-color:#3964FE;color:#fff}
+.dock__btns .w88{width:88px}.dock__btns .w60{width:60px}.dock__btns .w44{width:44px}.dock__btns .w56{width:56px}
+.dock__q{margin-top:0;border-radius:8px;padding:0 10px;display:flex;align-items:center;gap:8px;
+      border:0 solid #E7DFD3;background:#FBF7F0;font-size:12px;line-height:1.35;
+      overflow:hidden;max-height:0;opacity:0;
+      transition:max-height .2s ease,opacity .16s ease,margin-top .2s ease,padding .2s ease}
+.dock__q.on{max-height:52px;opacity:1;margin-top:8px;padding:7px 10px;border-width:1px}
+.dock__q .q-l{font-size:11px;color:#6B635A;flex:0 0 auto}
+.dock__q .q-s{font-weight:700;flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dock__q .q-r{font-size:11px;color:#8C847A;flex:0 0 auto}
+.dock__q.wait{border-color:#F0D6C6;background:#FBEEE6}
+.dock__q.wait .q-s{color:#A8501F}
+.dock__q.go{border-color:#CBDCB4;background:#EFF3E7}
+.dock__q.go .q-s{color:#4A6234}
+.dock__q.done{border-color:#DCD5C9;background:#F5F1EA}
+.dock__q.done .q-s{color:#6B635A}
+
+/* 一体机示意（顶栏模式） */
+.scr{position:relative;aspect-ratio:16/9;border-radius:var(--r-lg);overflow:hidden;
+     border:1px solid #DCD3C5;background:linear-gradient(160deg,#F8F4ED,#EFE8DC)}
+.scr__fake{position:absolute;inset:0;padding:60px 92px 40px}
+.scr__fake b{display:block;font-size:13px;font-weight:600;color:#BCB2A2;margin-bottom:12px}
+.scr__fake i{display:block;height:7px;border-radius:3px;background:#E9E1D4;margin:8px 0}
+.scr__zone{position:absolute;border:1px dashed #D9A38C;border-radius:10px;background:rgba(251,238,230,.5);
+     color:#A8501F;font-size:9px;line-height:1.25;display:flex;align-items:center;justify-content:center;
+     text-align:center;padding:2px}
+.scr__zone--l{left:9px;top:31%;width:38px;height:37%}
+.scr__zone--r{right:9px;top:31%;width:38px;height:37%}
+.scr__zone--b{bottom:7px;left:50%;transform:translateX(-50%);width:34%;height:26px}
+.scr__foot{position:absolute;right:12px;bottom:7px;font:9.5px/1 var(--mono);
+     color:#BCB2A2;letter-spacing:.18em}
+.scr__top{position:absolute;left:18px;right:18px;top:8px;height:38px;border-radius:10px;background:#FFFCF7;
+     border:1px solid #E7DFD3;box-shadow:0 10px 22px -12px rgba(46,42,38,.4);display:flex;align-items:center;
+     gap:9px;padding:0 10px;font-family:"Microsoft YaHei",system-ui;font-size:12px;color:#2E2A26;z-index:3}
+.scr__top .ic{width:16px;height:16px;color:#3964FE;flex:0 0 auto;display:flex}
+.scr__top b{font-size:14px;font-weight:700;flex:0 0 auto}
+.scr__top .rem{color:#3964FE;font-weight:600;font-size:11.5px;flex:0 0 auto}
+.scr__top .sep{width:1px;height:14px;background:#E7DFD3;flex:0 0 auto}
+.scr__top .nx{color:#4A443C;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.scr__top .tq{display:flex;align-items:center;gap:4px;font-size:10.5px;border-radius:999px;padding:2px 7px;
+     border:1px solid #F0D6C6;background:#FBEEE6;color:#A8501F;white-space:nowrap;flex:0 0 auto}
+.scr__top .tq i{width:5px;height:5px;border-radius:50%;background:#E9A23B}
+.scr__top .tq.go{background:#EFF3E7;border-color:#CBDCB4;color:#4A6234}
+.scr__top .tq.go i{background:#4E9A4E}
+.scr__top .clk{margin-left:auto;font:11.5px/1 var(--mono);color:#6B635A;flex:0 0 auto}
+.scr__top .btns{display:flex;gap:4px;margin-left:8px;flex:0 0 auto}
+.scr__top .btns span{width:26px;height:26px;border-radius:7px;border:1px solid #E7DFD3;display:flex;
+     align-items:center;justify-content:center;color:#2E2A26}
+.scr__top .btns svg{width:15px;height:15px}
+.scr__top .col{width:24px;height:24px;display:flex;align-items:center;justify-content:center;color:#A9A29A;flex:0 0 auto}
+.scr__fp{position:absolute;display:none;align-items:center;justify-content:center;text-align:center;
+     border:1px dashed #8C847A;border-radius:10px;background:rgba(255,255,255,.6);color:#6B635A;
+     font-size:9.5px;line-height:1.35;padding:4px;z-index:3}
+.scr__fp--rail{right:58px;top:56px;width:58px;height:288px}
+.scr__fp--card{left:44px;top:70px;width:300px;height:216px}
+.scr--half .scr__top{right:50%;gap:8px}
+.scr--half .scr__top .nx,
+.scr--half .scr__top .nxsep{display:none}
+.scr--rail .scr__top{display:none}
+.scr--rail .scr__fp--rail{display:flex}
+.scr--card .scr__top{display:none}
+.scr--card .scr__fp--card{display:flex}
+
+/* 位置确认条（改位置先问一次） */
+.confirm{margin-top:12px;display:inline-flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);
+     border-radius:var(--r-md);box-shadow:var(--sd);padding:7px 10px;font-size:12.5px;color:var(--soft)}
+.confirm b{color:var(--ink);font-weight:600}
+.confirm .mini{border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:12px;background:#fff;color:var(--ink);white-space:nowrap}
+.confirm .mini.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* 迷你侧栏 */
+.rail__q{position:absolute;left:7px;top:100px;width:44px;height:16px;border-radius:4px;display:flex;
+     align-items:center;justify-content:center;gap:3px;font-size:9.5px;white-space:nowrap;overflow:hidden;
+     background:#FBEEE6;border:1px solid #F0D6C6;color:#A8501F}
+.rail__q i{width:5px;height:5px;border-radius:50%;background:#E9A23B;flex:0 0 auto}
+.rail__q.go{background:#EFF3E7;border-color:#CBDCB4;color:#4A6234}
+.rail__q.go i{background:#4E9A4E}
+.rail__q.done{background:#F5F1EA;border-color:#DCD5C9;color:#6B635A}
+.rail__q.done i{background:#B9B1A6}
+.rail{width:58px;height:288px;background:#FFFCF7;border:1px solid #E7DFD3;border-radius:12px;
+      box-shadow:0 12px 30px -12px rgba(46,42,38,.36);padding:0 7px;position:relative;
+      font-family:"Microsoft YaHei",system-ui,sans-serif;color:#2E2A26}
+.rail__ring{position:absolute;left:7px;top:9px;width:44px;height:44px}
+.rail__subj{position:absolute;left:7px;top:58px;width:44px;text-align:center;font-size:11px;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail__time{position:absolute;left:7px;top:74px;width:44px;text-align:center;font-size:10px;color:#6B635A}
+.rail hr{position:absolute;left:7px;top:96px;width:44px;border:0;border-top:1px solid #E7DFD3;margin:0}
+.rail__btn{position:absolute;left:7px;width:44px;height:30px;border-radius:8px;border:1px solid #E7DFD3;
+      background:#fff;display:flex;align-items:center;justify-content:center;color:#2E2A26;font-size:14px}
+.rail__btn svg{width:17px;height:17px}
+.rail__btn.on{background:#3964FE;border-color:#3964FE;color:#fff}
+.rail__chev{position:absolute;left:7px;width:44px;display:flex;justify-content:center;color:#A9A29A}
+.rail__chev svg{width:14px;height:14px}
+.rail__dot{position:absolute;left:36px;top:5px;width:9px;height:9px;border-radius:50%;
+      background:#4E9A4E;border:2px solid #FFFCF7}
+
+/* ── 时间轴 ─────────────────────────────────────────── */
+.tl{margin-top:18px}
+.tl__bar{position:relative;height:44px;border-radius:var(--r-sm);background:#F5F1E9;
+        border:1px solid var(--line);overflow:visible}
+.tl__b{position:absolute;top:4px;bottom:4px;border-radius:4px;font-size:9.5px;line-height:1;
+      padding:0 2px;overflow:hidden;white-space:nowrap;color:#3B3630;background:#EFF1F8;border:1px solid #DFE3F0;
+      display:flex;align-items:center;justify-content:center}
+.tl__b.rest{background:#EFF3E7;border-color:#D8E2C7;color:#4A6234}
+.tl__b.self{background:#FBEEE6;border-color:#F0D6C6;color:#8C4520}
+.tl__cursor span{display:none}
+.tl__cursor{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);border-radius:2px;
+        box-shadow:0 0 0 3px rgba(46,42,38,.08)}
+.tl__cursor span{position:absolute;top:-26px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;
+        font:600 11px/1 var(--mono);padding:4px 6px;border-radius:5px;white-space:nowrap}
+.tl__meal{position:relative;height:24px;margin-top:6px}
+.tl__meal i{position:absolute;top:0;height:4px;background:repeating-linear-gradient(90deg,#E9A23B 0 5px,transparent 5px 9px);
+        border-radius:3px}
+.tl__meal span{position:absolute;top:6px;font-size:10.5px;color:#8C847A;transform:translateX(-50%)}
+.tl__hours{position:relative;height:15px;font:11px/1 var(--mono);color:#A9A29A;margin-top:2px}
+.tl__hours span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+
+.ctl{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.ctl input[type=range]{flex:1 1 280px;accent-color:var(--accent);height:24px}
+.ctl b{font-family:var(--mono);font-size:15px;min-width:56px}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:var(--r-sm);
+     padding:7px 13px;font:13.5px/1 inherit;cursor:pointer;transition:background .12s,border-color .12s}
+.btn:hover{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.accent{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--soft);
+      background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+.pill i{width:7px;height:7px;border-radius:50%;background:#4E9A4E}
+
+/* 队列列表 */
+.qlist{margin-top:14px;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:#fff}
+.qrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line2);font-size:13.5px}
+.qrow:last-child{border-bottom:0}
+.qrow .nm{flex:0 0 74px;font-weight:600}
+.qrow .ord{flex:0 0 auto;font:600 11.5px/1 var(--mono);color:#fff;background:#E9A23B;
+          border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center}
+.qrow .st{font-size:12.5px;color:var(--soft);margin-left:auto}
+.qrow.ours{background:#FFF7EC}
+.qrow.ours .nm::after{content:"我们";font:600 10.5px/1 "Microsoft YaHei";color:#A8501F;
+          border:1px solid #F0D6C6;background:#FBEEE6;border-radius:4px;padding:2px 4px;margin-left:5px;vertical-align:2px}
+.qrow.green .ord{background:#4E9A4E}
+.qrow.red .ord{background:#B03A2E}
+.qrow.top{border-left:3px solid #B03A2E}
+.qrow.white .ord{display:none}
+
+/* 图标展台 */
+.icons{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+@media (max-width:640px){ .icons{grid-template-columns:repeat(2,1fr)} }
+.icon-cell{border:1px solid var(--line);border-radius:var(--r-md);background:#fff;padding:14px;text-align:center}
+.icon-cell .big{width:52px;height:52px;margin:0 auto;border-radius:var(--r-md);background:var(--accent-soft);
+      display:flex;align-items:center;justify-content:center;color:var(--accent)}
+.icon-cell .big svg{width:26px;height:26px}
+.icon-cell .sz{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:10px;color:var(--ink)}
+.icon-cell .sz svg{width:17px;height:17px}
+.icon-cell .sz small{font-size:10.5px;color:var(--faint)}
+.icon-cell b{display:block;font-size:13px;margin-top:8px}
+
+
+/* 目录树 / 代码 */
+.tree{white-space:pre;font-family:var(--mono);font-size:12.5px;line-height:1.9;margin-top:14px;
+      background:#fff;border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px;overflow-x:auto}
+.tree .d{color:var(--accent);font-weight:600}
+.tree .f{color:var(--soft)}
+.tree .c{color:#A9A29A}
+pre{margin:12px 0 0;background:#FBF8F2;border:1px solid var(--line);border-radius:var(--r-sm);
+    padding:12px 14px;overflow-x:auto;font:12.5px/1.7 var(--mono);color:#3B3630}
+pre .del{color:#B03A2E;text-decoration:line-through}
+pre .add{color:#4A6234}
+
+/* 铃 */
+.bell[hidden]{display:none}
+.bell{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--clay);
+      border:1px dashed #E3C4B2;background:#FBEEE6;border-radius:999px;padding:3px 10px}
+.bell.flash{animation:flash .5s ease 3}
+@keyframes flash{0%,100%{background:#FBEEE6;transform:translateY(0)}50%{background:#F6D9C6;transform:translateY(-2px)}}
+
+/* 待拍板 */
+.ask{margin:16px 0 0;counter-reset:a;display:grid;gap:10px}
+.ask li{list-style:none;counter-increment:a;background:#fff;border:1px solid var(--line);
+     border-radius:var(--r-md);padding:12px 14px 12px 44px;position:relative;font-size:14px;color:var(--soft)}
+.ask li::before{content:counter(a);position:absolute;left:14px;top:12px;width:20px;height:20px;border-radius:50%;
+     background:var(--accent-soft);color:var(--accent);font:700 11px/20px var(--mono);text-align:center}
+.ask li b{color:var(--ink);display:block;margin-bottom:2px;font-size:14px}
+
+footer{margin-top:56px;padding:28px 0 60px;border-top:1px solid var(--line2);color:var(--faint);font-size:13px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 18px}
+
+@media (max-width:560px){
+  .meta>span:nth-child(2n){display:none}
+  .tbl{min-width:520px}
+  nav{-webkit-mask-image:linear-gradient(to right,#000 86%,transparent);mask-image:linear-gradient(to right,#000 86%,transparent)}
+  .stage{padding:18px 12px}
+  .dockwrap{zoom:1.04}
+  .rail{zoom:.92}
+  .hero{padding:40px 0 28px}
+  .top__in{padding:8px 14px;gap:10px}
+  .wrap{padding:0 16px}
+  .tbl{font-size:12.5px}
+  .tbl th,.tbl td{padding:8px 6px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media print{
+  body{background:#fff}.top{position:static}.stage{background:#fff}
+  section.sec{page-break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 14.5h4.6l1.1 2.2h6.6l1.1-2.2H21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.4" cy="8.4" r="1.35" fill="currentColor"/><circle cx="12" cy="12" r="1.35" fill="currentColor"/><circle cx="15.6" cy="15.6" r="1.35" fill="currentColor"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6.6l1.7 1.7L9 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 13.6l1.7 1.7L9 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.8 6.8h8.2M11.8 13.8h8.2M4 19.6h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4.8 19.2l1.5-4.9 8.9-8.9 3.4 3.4-8.9 8.9-4.9 1.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.4 7.4l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-set" viewBox="0 0 24 24"><path d="M3.5 8.2h17M3.5 15.8h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="8.2" r="2.6" fill="#FFFCF7" stroke="currentColor" stroke-width="1.8"/><circle cx="15.4" cy="15.8" r="2.6" fill="#FFFCF7" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.6 16.6V11a5.4 5.4 0 0 1 10.8 0v5.6l1.5 2.1H5.1l1.5-2.1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10.1 20.4a2.1 2.1 0 0 0 3.8 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <div class="top__in">
+    <div class="brand"><svg aria-hidden="true"><use href="#i-logo"/></svg><span>SmartDock 意见书</span></div>
+    <nav aria-label="目录">
+      <a href="#s0">结论</a><a href="#s1">现状</a><a href="#s-top">顶栏</a><a href="#s2">排队</a>
+      <a href="#s3">时间</a><a href="#s4">图标</a><a href="#s5">字体</a><a href="#s8">升级包</a><a href="#s9">施工</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+
+  <section class="hero" id="s0">
+    <div class="kicker">SmartDock · 智慧悬浮窗 · 2.0 意见稿</div>
+    <h1>把「什么时候该去吃饭」<br>也交给那块小卡片</h1>
+    <p class="lede">六件事：<b>顶栏（默认，只占最上面一条）</b>、排队状态、时间语义、侧栏图标、字体溢出，外加升级包。
+      做法、代价、风险都写在这一页；带颜色的地方都能点，是前端模拟。</p>
+    <div class="meta">
+      <span>编制：JinSuper</span>
+      <span>·</span>
+      <span>2026-11-11</span>
+      <span>·</span>
+      <span>基线 <code>smart_dock 1.1.0</code></span>
+      <span>·</span>
+      <span>依据：<code>10.132.14.62:2026</code> 叮铃开饭系统 v1.5 的真实响应</span>
+    </div>
+    <div class="verdict">
+      <div><b>先顶栏，再排队</b><p>顶栏 / 图标 / 字体 / 时间语义都不需要联网，一天能出；排队要连局域网，单独一批。</p></div>
+      <div><b>排队只读，不写</b><p>只 GET 两个接口、20 秒一次；叫到我们才响铃。不改服务端、不登录、不抢占。</p></div>
+      <div><b>可以出补丁包</b><p>整包 98 MB，但这次真正变的只有几百 KB。升级包 0.3–3 MB，见第 7 节。</p></div>
+    </div>
+  </section>
+
+  <!-- ═══ 1 现状 ═══ -->
+  <section class="sec" id="s1">
+    <div class="sec-h"><span class="sec-n">01</span><h2>现在这块卡片是什么</h2></div>
+    <p class="sub">1.1.0 已经解决「什么时候下课、下节是什么」，剩下的短板只有一个：饭点它什么都不知道。</p>
+
+    <div class="g2">
+      <div class="panel">
+        <h4>已经能做的</h4>
+        <p>当前科目 + 剩余分钟（环形进度）、下节课、北京时间；四个按钮（抽选 / 作业 / 笔 / 设置，先找本地再退网址）；58 px 迷你侧栏；全屏批注层；开机自启；三档显示优先级。</p>
+      </div>
+      <div class="panel">
+        <h4>还不够的</h4>
+        <p><b>挡课件</b> —— 今天老师就因为这一条把它关了。另外：饭点不知道轮到哪个班了；「午间休息」一概而论，12:20 和 17:25 那两个自修点看不出来；侧栏四个字挤在 44 px 里；「英语晚间朗读活动」会把字顶出去。</p>
+      </div>
+    </div>
+
+    <table class="tbl">
+      <thead><tr><th>组成</th><th>体积</th><th>这次会变吗</th></tr></thead>
+      <tbody>
+        <tr><td>Electron 主体 <code>JinSuper.exe</code></td><td>245.9 MB</td><td>不变（只跟 Electron 大版本）</td></tr>
+        <tr><td>站点离线副本 <code>resources\site</code></td><td>9.8 MB / 740 个文件</td><td>跟着站点变，但这次几乎不动</td></tr>
+        <tr><td>应用代码 <code>app.asar</code></td><td>160 KB</td><td>不变</td></tr>
+        <tr><td>悬浮窗 <code>smart_dock.exe</code></td><td>331 KB</td><td><b>整份重写</b></td></tr>
+        <tr><td>听力音频（单独装）</td><td>28 MB</td><td>不变</td></tr>
+      </tbody>
+    </table>
+    <p class="cap">98 MB 的安装包里，跟这次改动有关的只有 331 KB —— 这决定了第 8 节的升级包结论。</p>
+  </section>
+
+  <!-- ═══ 2 顶栏 ═══ -->
+  <section class="sec" id="s-top">
+    <div class="sec-h"><span class="sec-n">02</span><h2>顶栏：只压最上面一条</h2></div>
+    <p class="sub">今天老师把它关了 —— 因为它横在课件中间。默认改成贴着屏幕上沿的一条（你画的示意图就这个意思，尺寸不用照抄）：
+      <b>占左上角一小段，具体高宽按屏幕算</b>；一体机两侧的工具条、底部任务栏、右半边屏幕都不碰；课件全屏时自动退到后面。</p>
+
+    <div class="scr scr--half" id="scr" style="margin-top:18px">
+      <div class="scr__fake"><b>一元一次方程 · 第 2 课时</b><i style="width:64%"></i><i style="width:82%"></i><i style="width:47%"></i><i style="width:70%"></i></div>
+
+      <div class="scr__zone scr__zone--l"><span>两侧<br>工具条<br>不占</span></div>
+      <div class="scr__zone scr__zone--r"><span>不占</span></div>
+      <div class="scr__zone scr__zone--b"><span>任务栏不占</span></div>
+
+      <div class="scr__fp scr__fp--rail">侧栏<br>58×288</div>
+      <div class="scr__fp scr__fp--card">概述卡<br>300×216</div>
+
+      <div class="scr__top">
+        <span class="ic"><svg aria-hidden="true"><use href="#i-logo"/></svg></span>
+        <b>美术</b><span class="rem">剩余 12 min</span>
+        <span class="sep nxsep"></span>
+        <span class="nx">下节课 午休 · 11:45</span>
+        <span class="sep"></span>
+        <span class="tq"><i></i>三楼 第3位</span>
+        <span class="clk">11:33</span>
+        <span class="btns">
+          <span title="随机抽选"><svg aria-hidden="true"><use href="#i-dice"/></svg></span>
+          <span title="作业"><svg aria-hidden="true"><use href="#i-list"/></svg></span>
+          <span title="批注"><svg aria-hidden="true"><use href="#i-pen"/></svg></span>
+          <span title="设置"><svg aria-hidden="true"><use href="#i-set"/></svg></span>
+        </span>
+        <span class="col" title="收成细条">—</span>
+      </div>
+      <div class="scr__foot">SEEWO</div>
+    </div>
+
+    <div class="btnrow" role="group" aria-label="三种形态">
+      <button class="btn" data-scr="top" aria-pressed="true" type="button">顶栏（默认）</button>
+      <button class="btn" data-scr="rail" aria-pressed="false" type="button">侧栏 58×288</button>
+      <button class="btn" data-scr="card" aria-pressed="false" type="button">概述卡 300×216</button>
+    </div>
+    <div class="btnrow" role="group" aria-label="顶栏长度" style="margin-top:8px">
+      <span style="font-size:12.5px;color:var(--faint);align-self:center">顶栏长度：</span>
+      <button class="btn" data-w="half" aria-pressed="true" type="button">左半条（图上这个）</button>
+      <button class="btn" data-w="full" aria-pressed="false" type="button">整条</button>
+    </div>
+    <p class="cap">下面这张只是<b>示意图</b>（比例、字号都不代表真机），真机上按屏幕分辨率算：高约 36–44 px、宽约屏幕的 1/3–1/2，
+      右侧留白随屏幕走。虚线是三处「不许占」：两侧工具条、底部 SEEWO 任务栏。三种形态是同一个 exe 的三种排版，开关记在注册表里。</p>
+
+    <h3>不打扰老师的四条</h3>
+    <ul>
+      <li><b>默认顶栏</b>，开机自启也是顶栏（<code>--top</code>）；宽度按屏幕算（大约占左上角三分之一到一半），想铺满整条也能选。</li>
+      <li><b>默认「次于全屏」</b>：全屏放课件 / 视频时自动退到后面，退出全屏再顶回来 —— 这是现成的逻辑，只把默认值从「置顶」改掉。</li>
+      <li><b>能收成细条</b>：顶栏右端那个「—」，点一下收成 6 px 的细线（只剩时间），再点回来；写板书时用。</li>
+      <li><b>不弹窗、不抢焦点、不自动跳网页</b>：排队变绿只响一声 + 闪一下；只有点按钮才打开页面。</li>
+    </ul>
+
+    <h3>改位置先问一次</h3>
+    <p>第一次运行、以及第一次切到另一种形态时，悬浮窗下面会冒出一条细确认条：</p>
+    <div class="confirm"><b>把悬浮窗放在这里？</b><span class="mini pri">记住这个位置</span><span class="mini">换一下</span></div>
+    <p class="cap">选「记住」之后就不再问；要改回来用设置页里的「恢复默认位置」。你自己拖动过也算记住。</p>
+  </section>
+
+  <!-- ═══ 3 排队 ═══ -->
+  <section class="sec" id="s2">
+    <div class="sec-h"><span class="sec-n">03</span><h2>排队：把「轮到我们没有」搬进卡片</h2></div>
+    <p class="sub">叮铃开饭系统的公开接口已经把整所学校的状态摆在那儿了：每个班一个状态、一个队号、一个「是不是队首」。我们只读，不写。</p>
+
+    <h3>探测到的事实</h3>
+    <table class="tbl">
+      <thead><tr><th>接口</th><th>返回</th><th>我们拿它做什么</th></tr></thead>
+      <tbody>
+        <tr><td><code>GET /api/classes</code></td><td>全校 38 个班：<code>status</code> / <code>queueOrder</code> / <code>isTop</code></td><td>判断我们有没有被叫到</td></tr>
+        <tr><td><code>GET /api/batch-schedule/lunch</code></td><td>两批时间 11:40 / 11:47 + 每层分组</td><td>算饭点窗口、显示「第 2 批」</td></tr>
+        <tr><td><code>GET /api/batch-schedule/dinner</code></td><td>两批时间 17:00 / 17:07 + 分组</td><td>同上</td></tr>
+        <tr><td><code>GET /api/settings</code></td><td>校名、版本 1.5、服务器时间</td><td>可选：校时，避免电脑慢两分钟</td></tr>
+      </tbody>
+    </table>
+
+    <div class="g2">
+      <div>
+        <h3 style="margin-top:22px">811 那一条长这样</h3>
+        <pre>{
+  "id": 24,
+  "name": "八11班",
+  "floor": "3",
+  "status": "green",
+  "queueOrder": 1,
+  "isTop": true
+}</pre>
+        <p class="cap">这就是 2026-11-10 22:33 抓到的原样（只留了用得上的字段）。</p>
+      </div>
+      <div>
+        <h3 style="margin-top:22px">四种颜色就是一个状态机</h3>
+        <div class="legend">
+          <span><i class="sw-white"></i>白 · 未排队</span>
+          <span><i class="sw-orange"></i>橙 · 排队中（角标是队号）</span>
+          <span><i class="sw-green"></i>绿 · 已叫号（可以去食堂）</span>
+          <span><i class="sw-red"></i>红 · 已进入食堂</span>
+        </div>
+        <p class="cap">队首（<code>isTop</code>）加红框。公告里写得很直白：「叫号（变绿）才能去食堂排队」—— 所以对我们有用的只有两个瞬间：橙、变绿。</p>
+        <p class="cap">午饭我们（三楼第 2 批，11:47）；晚饭三楼第 1 批，17:00。这个批次每月会换，所以窗口时间不从代码里写死，而是从 <code>batch-schedule</code> 现算。</p>
+      </div>
+    </div>
+
+    <h3>顶栏、侧栏、概述卡，三种形态都显示排队</h3>
+    <p>顶栏：排队是一枚小药丸（<code>三楼 第3位</code>，变绿就变成 <code>可以下楼</code>），放在时间左边。侧栏：分隔线下面一条 16 px 的排队条，58 px 宽也放得下（第 5 节有图）。概述卡：平时贴在「北京时间」那行右端，饭点长成一条带子。</p>
+
+    <h3>概述卡：平时不占地方，饭点自动长出一条</h3>
+    <p>平时（非饭点）：在「北京时间」那一行右端贴一枚状态，<b>不增加高度</b>。原本那一行右边是空的。</p>
+    <p>饭点窗口（<code>第 1 批 − 30 分钟</code> 到 <code>第 2 批 + 45 分钟</code>，也就是 11:10–12:32 与 16:30–17:52，现算）：自动展开<b>拓展版</b>，多一条排队带 —— 左边「午饭 / 晚饭」，中间状态，右边批次。高度 168 → 216。</p>
+    <p>叫号瞬间：变绿就响铃，并把拓展版强留 3 分钟（哪怕已经出了窗口），免得低头写作业错过了。</p>
+
+    <div class="stage" style="margin-top:18px">
+      <div class="dockwrap">
+        <div class="dock" id="dock">
+          <div class="dock__hd"><span>概述 Overview</span><span class="dock__chev"><svg aria-hidden="true"><use href="#i-chev-r"/></svg></span></div>
+          <div class="dock__cur">
+            <span class="dock__k">当前科目</span>
+            <b class="dock__v" id="dCur">英语</b>
+            <span class="dock__t" id="dTeach">施蓓蕾</span>
+            <span class="dock__rem" id="dRem">剩余 12 min</span>
+          </div>
+          <div class="dock__row"><span class="dock__k">下节课</span><span class="dock__next" id="dNext">午间 · 休息 · 11:45</span></div>
+          <div class="dock__time"><span id="dTime">北京时间 11:33:20</span><span id="dBadge">三楼 · 排队中 第3位</span></div>
+          <div class="dock__q wait" id="dQ"><span class="q-l" id="dQl">午饭</span><span class="q-s" id="dQs">排队中 · 前面还有 2 个班</span><span class="q-r" id="dQr">第2批 11:47</span></div>
+          <div class="dock__btns">
+            <button class="pri w88" type="button">随机抽选</button><button class="w60" type="button">作业</button><button class="w44" type="button">笔</button><button class="w56" type="button">设置</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ctl"><b id="qClock">11:33</b>
+      <span class="pill"><i></i>拖动下方滑杆改时间，卡片会跟着变；点「叫下一个」看我们变绿</span>
+    </div>
+    <div class="ctl">
+      <input type="range" id="tRange" min="390" max="1290" step="5" value="693" aria-label="模拟当前时间">
+    </div>
+
+    <div class="g2" style="margin-top:22px">
+      <div>
+        <h3 style="margin-top:0">三楼队列（模拟）</h3>
+        <div class="qlist" id="qlist"></div>
+        <div class="btnrow" style="display:flex;align-items:center;gap:8px">
+          <button class="btn accent" id="qNext" type="button">管理员叫下一个</button>
+          <button class="btn" id="qReset" type="button">重置</button>
+          <span class="bell" id="qBell" hidden><svg aria-hidden="true" style="width:13px;height:13px"><use href="#i-bell"/></svg>八11班 已叫号</span>
+        </div>
+        <p class="cap">这就是接口里的 <code>queueOrder</code> 顺序：八9 → 八10 → <b>八11（我们）</b> → 八12 …。叫号 = 橙变绿（可以去食堂），再点一次 = 绿变红（进了食堂），排在后面的班整体前移一格。</p>
+      </div>
+      <div>
+        <h3 style="margin-top:0">降级怎么写</h3>
+        <ul style="font-size:14px">
+          <li>连不上：保留最后一次快照，角标写「离线 · 3 分钟前」，<b>不弹窗、不报错</b>。</li>
+          <li>超过 30 分钟没更新：排队那条直接不画（当作不知道），其余部分照常。</li>
+          <li>学校机器和服务器不同网段：自动落回第 7 节的本地快照，表现和现在一样。</li>
+          <li>只读 GET，20 秒一次；饭点前后 2 小时之外降到 5 分钟一次。</li>
+        </ul>
+        <p class="note"><b>不用做的事：</b>不做登录、不做「帮你抢队」、不往服务端写任何东西。它只是一个更快的显示器。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 4 时间语义 ═══ -->
+  <section class="sec" id="s3">
+    <div class="sec-h"><span class="sec-n">04</span><h2>午休、午自修、晚自修：把两个 20 分钟认出来</h2></div>
+    <p class="sub">课表里只有「午间 · 休息」「晚间 · 休息」两个大块；你说的 12:20 和 17:25 是块里的分界。</p>
+
+    <table class="tbl">
+      <thead><tr><th>时段</th><th>现在显示</th><th>改后显示</th><th>响铃</th></tr></thead>
+      <tbody>
+        <tr><td>11:45 – 12:20</td><td>午间 · 休息</td><td><b>午休</b></td><td>—</td></tr>
+        <tr><td>12:20 – 12:40</td><td>午间 · 休息</td><td><b>午自修</b>（提前 20 分钟）</td><td>12:20 响一次</td></tr>
+        <tr><td>12:40 – 13:20</td><td>社会（课表里的午自修节）</td><td>社会（不变）</td><td>—</td></tr>
+        <tr><td>17:00 – 17:25</td><td>晚间 · 休息</td><td><b>晚饭</b></td><td>—</td></tr>
+        <tr><td>17:25 – 17:45</td><td>晚间 · 休息</td><td><b>晚自修</b></td><td>17:25 响一次</td></tr>
+        <tr><td>17:45 – 18:00</td><td>晚读 · 英语晚间朗读活动</td><td>晚读</td><td>—</td></tr>
+      </tbody>
+    </table>
+
+    <div class="note" style="margin-top:16px"><b>做法：</b>这是「显示层」的覆盖，<b>不动课表数据</b>。课表由 <code>dock/gen-data.mjs</code> 从 <code>classtable.html</code> 生成，改那边会让生成物和网页对不上；而且每个月换批次时，课表本来就会变，显示规则却应该稳定。</div>
+
+    <div class="g2">
+      <div>
+        <h3 style="margin-top:26px">响铃</h3>
+        <ul style="font-size:14px">
+          <li>只在进入 12:20 / 17:25 时各响<b>一次</b>：两短音 660 → 880 Hz，约 350 ms。</li>
+          <li>声音在内存里合成成 WAV 直接播，<b>不带任何音频文件</b>（和现在的 exe 一样，拷走就能用）。</li>
+          <li>按「日期 + 时段」记一笔，重启不会重响；开关在设置里（默认开）。</li>
+          <li>用「次于全屏」让开课件时，显示还在，只是被课件盖住 —— 铃照响（你听得到就够）。</li>
+        </ul>
+      </div>
+      <div>
+        <h3 style="margin-top:26px">怎么验</h3>
+        <p style="font-size:14px">给 <code>--shot</code> 加一个假时钟参数，把这几个时刻一张张画出来：<code>11:50</code> 午休、<code>12:25</code> 午自修、<code>17:10</code> 晚饭、<code>17:30</code> 晚自修。没有显示器也能核对排版（现在就是这么验的）。</p>
+        <p class="cap">下面这条时间轴就是这套规则的直观样子：绿色是休息，橙色是自修，格子里的字就是卡片会显示的字。</p>
+      </div>
+    </div>
+
+    <div class="tl">
+      <div class="tl__bar" id="tlBar"><div class="tl__cursor" id="tlCursor" style="left:0"><span id="tlLabel">11:33</span></div></div>
+      <div class="tl__meal" id="tlMeal"></div>
+      <div class="tl__hours" id="tlHours"></div>
+    </div>
+    <div class="ctl" style="margin-top:12px"><b id="tClock2">11:33</b>
+      <input type="range" id="tRange2" min="390" max="1290" step="5" value="693" aria-label="模拟当前时间">
+      <span class="pill">拖这里也行 —— 和第 2 节那个是同一个时间</span>
+    </div>
+    <p class="cap">虚线是「饭点窗口」：11:10–12:32 与 16:30–17:52，卡片在这两段里自动展开排队带（由批次时间现算，不是写死的）。格子太窄放不下字的（12:20 的两个 20 分钟）就是「午自修 / 晚自修」，鼠标停上去有提示。</p>
+  </section>
+
+  <!-- ═══ 5 图标 ═══ -->
+  <section class="sec" id="s4">
+    <div class="sec-h"><span class="sec-n">05</span><h2>侧栏：四个字换成四枚图形</h2></div>
+    <p class="sub">58 px 宽的竖条上，「抽 / 业 / 笔 / 设」四块 44×30 的方格一直挤；换成 17 px 的线性图标，识别更快，也不用担心以后换字。</p>
+
+    <div class="icons">
+      <div class="icon-cell"><div class="big"><svg aria-hidden="true"><use href="#i-dice"/></svg></div>
+        <div class="sz"><svg aria-hidden="true"><use href="#i-dice"/></svg><small>17 px 实际大小</small></div><b>抽选</b></div>
+      <div class="icon-cell"><div class="big"><svg aria-hidden="true"><use href="#i-list"/></svg></div>
+        <div class="sz"><svg aria-hidden="true"><use href="#i-list"/></svg><small>17 px 实际大小</small></div><b>作业</b></div>
+      <div class="icon-cell"><div class="big"><svg aria-hidden="true"><use href="#i-pen"/></svg></div>
+        <div class="sz"><svg aria-hidden="true"><use href="#i-pen"/></svg><small>17 px 实际大小</small></div><b>批注笔</b></div>
+      <div class="icon-cell"><div class="big"><svg aria-hidden="true"><use href="#i-set"/></svg></div>
+        <div class="sz"><svg aria-hidden="true"><use href="#i-set"/></svg><small>17 px 实际大小</small></div><b>设置</b></div>
+    </div>
+
+    <div class="g2" style="margin-top:24px">
+      <div>
+        <h3 style="margin-top:0">换成图形之后</h3>
+        <div class="ref" style="display:flex;gap:22px;align-items:flex-start;padding:20px;border:1px solid var(--line);border-radius:var(--r-lg);background:#F4EFE7">
+          <div class="rail" id="railOld">
+            <svg class="rail__ring" viewBox="0 0 44 44" aria-hidden="true">
+              <circle cx="22" cy="22" r="19" fill="none" stroke="#E7DFD3" stroke-width="3"/>
+              <circle class="rail__arc" cx="22" cy="22" r="19" fill="none" stroke="#3964FE" stroke-width="3"
+                      stroke-linecap="round" stroke-dasharray="119.4" stroke-dashoffset="60"
+                      transform="rotate(-90 22 22)"/>
+              <text x="22" y="26" text-anchor="middle" font-size="12" font-family="Microsoft YaHei" fill="#2E2A26" font-weight="700">12</text>
+            </svg>
+            <div class="rail__subj">英语</div><div class="rail__time">11:33</div><hr>
+            <div class="rail__btn" style="top:100px">抽</div>
+            <div class="rail__btn" style="top:136px">业</div>
+            <div class="rail__btn" style="top:172px">笔</div>
+            <div class="rail__btn" style="top:208px">设</div>
+            <div class="rail__chev" style="top:241px"><svg aria-hidden="true"><use href="#i-chev-l"/></svg></div>
+          </div>
+          <div class="rail" id="railNew">
+            <svg class="rail__ring" viewBox="0 0 44 44" aria-hidden="true">
+              <circle cx="22" cy="22" r="19" fill="none" stroke="#E7DFD3" stroke-width="3"/>
+              <circle class="rail__arc" cx="22" cy="22" r="19" fill="none" stroke="#3964FE" stroke-width="3"
+                      stroke-linecap="round" stroke-dasharray="119.4" stroke-dashoffset="60"
+                      transform="rotate(-90 22 22)"/>
+              <text x="22" y="26" text-anchor="middle" font-size="12" font-family="Microsoft YaHei" fill="#2E2A26" font-weight="700">12</text>
+            </svg>
+            <div class="rail__subj">英语</div><div class="rail__time">11:33</div><hr>
+            <div class="rail__q"><i></i><span>第3位</span></div>
+            <div class="rail__btn" style="top:122px" title="随机抽选"><svg aria-hidden="true"><use href="#i-dice"/></svg></div>
+            <div class="rail__btn" style="top:158px" title="作业"><svg aria-hidden="true"><use href="#i-list"/></svg></div>
+            <div class="rail__btn" style="top:194px" title="批注"><svg aria-hidden="true"><use href="#i-pen"/></svg></div>
+            <div class="rail__btn" style="top:230px" title="设置"><svg aria-hidden="true"><use href="#i-set"/></svg></div>
+            <div class="rail__chev" style="top:262px"><svg aria-hidden="true"><use href="#i-chev-l"/></svg></div>
+          </div>
+          <div style="font-size:13px;color:var(--soft);line-height:1.8;flex:1;min-width:120px">
+            <b style="color:var(--ink)">左：现在</b><br>右：改后<br>
+            <span style="color:var(--faint)">中间那条 16 px 的小药丸 = 排队（<code>第3位</code> → 变绿变<code>已叫号</code>）</span>
+          </div>
+        </div>
+        <p class="cap">exe 里没有 SVG 解析器，所以这四组坐标会原样落成 GDI 折线/圆弧：先在 4 倍大的离屏位图上画一遍，再 HALFTONE 缩到 17 px 收进缓存 —— 边缘不锯齿，启动时一次生成，之后每帧只贴图。</p>
+      </div>
+      <div>
+        <h3 style="margin-top:0">顺带两件事</h3>
+        <p><b>开机自启默认顶栏。</b>注册表 Run 项改成带 <code>--top</code>，开机就在屏幕上沿落成横条；升级后第一次启动会自动把旧的 Run 项改写一次。手动切过的形态不改写这个默认值（点过「侧栏 · 记住」，下次还是侧栏）。</p>
+        <p><b>不要换掉右键。</b>侧栏右键还是「展开 / 设置 / 收起」，只是第三项从「最小化」变成「切成顶栏」。</p>
+        <p class="note">图标只有四枚，所以不做图标字体、不做图片资源 —— 源码里就是四组数字，改一行就能调。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 6 字体 ═══ -->
+  <section class="sec" id="s5">
+    <div class="sec-h"><span class="sec-n">06</span><h2>字体溢出：让长科目自己缩</h2></div>
+    <p class="sub">「当前科目」是 20 px 粗体，画在一条 <b>118 px</b> 宽的区域里；「英语晚间朗读活动」8 个字约 160 px，会直接压到右边的「剩余 12 min」和老师名上。</p>
+
+    <div class="g2">
+      <div>
+        <div class="panel" style="padding:18px">
+          <div style="display:flex;align-items:flex-end;gap:7px">
+            <span style="font-size:11px;color:#635C53;padding-bottom:7px;flex:0 0 auto">当前科目</span>
+            <span style="position:relative;display:inline-block;width:118px">
+              <span id="ofBox" style="display:block;overflow:hidden;height:30px">
+                <b id="ofText" style="font-family:'Microsoft YaHei',system-ui;font-size:20px;font-weight:700;white-space:nowrap;line-height:30px;display:block">英语晚间朗读活动</b>
+              </span>
+              <i style="position:absolute;left:0;right:0;bottom:-7px;border-top:1px dashed #C0523F"></i>
+            </span>
+            <span style="font-size:12px;color:#3964FE;font-weight:600;margin-left:auto;padding-bottom:7px;flex:0 0 auto">剩余 3 min</span>
+          </div>
+          <div style="margin-top:16px;font-size:11px;color:#A8501F">↑ 红色虚线 = 可用 118 px（真卡片上 20 px 的字就画在这条里）</div>
+          <div id="ofNote" style="margin-top:6px;font-size:12.5px;color:#A8501F"></div>
+        </div>
+        <div class="btnrow">
+          <select id="ofSubject" class="btn" style="padding:7px 10px" aria-label="选一个科目">
+            <option>英语晚间朗读活动</option><option>信息技术</option><option>数学</option>
+            <option>体育与健康</option><option>道德与法治</option>
+          </select>
+          <button class="btn" id="ofFix" aria-pressed="false" type="button">修复后</button>
+        </div>
+      </div>
+      <div>
+        <h3 style="margin-top:0">三级修法</h3>
+        <ol style="font-size:14px">
+          <li><b>数据层：</b>课表里 <code>kind=2</code>（整行活动，比如晚读）只显示短标签「晚读」，不显示那串全名。</li>
+          <li><b>排版层：</b>按实际字宽逐级缩 <code>20 → 18 → 16 → 14 px</code>，缩到 14 还放不下才截断加省略号。</li>
+          <li><b>配套：</b>老师名只在剩余宽度够 3 个字时才画；「剩余 N min」永远优先，它不能被挤掉。</li>
+        </ol>
+        <p class="note">验收不需要真机：<code>--shot</code> 加一个 <code>--long</code>，把最长的几个科目串着画一张，量字宽、肉眼看都过一遍。顺便把「下节课」那行的省略号也一起校一遍。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 7 升级包 ═══ -->
+  <section class="sec" id="s8">
+    <div class="sec-h"><span class="sec-n">07</span><h2>能出升级包吗？能，而且能小很多</h2></div>
+    <p class="sub">你现在手机上要不要重装一个 98 MB 的包，取决于一次改了多少 —— 这次只改了 331 KB 的悬浮窗。</p>
+
+    <table class="tbl">
+      <thead><tr><th>方案</th><th>典型体积</th><th>前提</th><th>代价</th></tr></thead>
+      <tbody>
+        <tr><td><b>A · 组件补丁包</b><br><span style="color:var(--faint);font-size:12.5px">推荐主线</span></td>
+            <td>0.3 – 3 MB</td><td>机器上已装旧版</td>
+            <td>写一个覆盖式 NSIS：查注册表里的安装位置、比对版本、只换变了的文件（半天）</td></tr>
+        <tr><td><b>B · Electron 增量</b><br><span style="color:var(--faint);font-size:12.5px">blockmap 差量</span></td>
+            <td>1 – 10 MB</td><td>有一个能放文件的网址</td>
+            <td>加 <code>electron-updater</code> + <code>latest.yml</code>；学校网络不一定通；没签名的包会被 SmartScreen 提醒</td></tr>
+        <tr><td><b>C · 只换悬浮窗</b><br><span style="color:var(--faint);font-size:12.5px">最便宜</span></td>
+            <td>0.15 MB</td><td>有旧版</td>
+            <td>一个 zip + 一句「解压覆盖 <code>resources\bin</code>」；站点改动本来就不用发包</td></tr>
+      </tbody>
+    </table>
+
+    <div class="g3">
+      <div class="panel"><h4>为什么能这么小</h4><p>Electron 主体 245.9 MB 一次装好就不再变；99% 的体积是它。补丁只带「变了的那几个文件」。</p></div>
+      <div class="panel"><h4>还有个额外好处</h4><p>整包会整体覆盖 <code>resources\site</code>，所以每次重装都要重装听力音频。补丁包只换指定文件，<b>音频不用动</b>。</p></div>
+      <div class="panel"><h4>站点根本不用发包</h4><p>网页改了部署就生效；桌面版只是缓存。真正需要发包的只有 <code>smart_dock.exe</code> 和 <code>app.asar</code>。</p></div>
+    </div>
+
+    <p class="note" style="margin-top:18px"><b>建议：</b>C 先顶上（悬浮窗改得最勤，一个 zip 就够）；A 做主线（一次覆盖 dock + asar + 站点，2 MB 上下）；B 等哪天要升 Electron 大版本再上。三个包都叫 <code>JinSuper-811-Patch-&lt;版本&gt;.exe</code>，装之前先读一次已装版本，对不上就明说「请先装 1.1.0」。</p>
+  </section>
+
+  <!-- ═══ 8 施工 ═══ -->
+  <section class="sec" id="s9">
+    <div class="sec-h"><span class="sec-n">08</span><h2>怎么排期，和四个要你拍板的点</h2></div>
+
+    <table class="tbl">
+      <thead><tr><th>批次</th><th>内容</th><th>能不能离线做</th><th>估</th></tr></thead>
+      <tbody>
+        <tr><td><b>一 · 1.2.0</b></td><td>顶栏模式（默认）、字体溢出、侧栏图标 + 排队条、时间语义 + 响铃</td><td>能（全是本地）</td><td>一天</td></tr>
+        <tr><td><b>二 · 1.3.0</b></td><td>排队客户端、饭点拓展版（顶栏 / 侧栏 / 概述卡三处）</td><td>要能连上 10.132.14.62</td><td>一天</td></tr>
+        <tr><td><b>三 · 补丁包</b></td><td>覆盖式 NSIS + 版本校验</td><td>能</td><td>半天</td></tr>
+      </tbody>
+    </table>
+
+    <h3>要你拍板</h3>
+    <ol class="ask">
+      <li><b>午休 / 午自修的分界</b>按 12:20 算，但课表里 12:40 才是「午自修」。我按你的说法做（12:20 起显示午自修），课表数据不动 —— 行不行？</li>
+      <li><b>17:00–17:25 叫「晚饭」还是「晚餐」？</b>「午休」是你说过的，这两个我先写成「晚饭」。</li>
+      <li><b>顶栏占多大、放哪个角，我按屏幕算行不行？</b>（你只管判断「挡不挡课件」，具体像素不用你定。）要那个「收成细条」吗？</li>
+      <li><b>第一次运行问一次位置</b>（「放这里可以吗」），行不行？还是干脆不许动、永远贴左上角？</li>
+    </ol>
+
+    <h3>老实说的几条</h3>
+    <ul style="font-size:14px">
+      <li>排队这块目前只在<b>本地测试服务</b>（<code>10.132.14.62:2026</code>）上验过；学校那台机器能不能访问它，要现场确认（同网段、不能被防火墙挡）。</li>
+      <li>悬浮窗和安装包都只验到「编译成功 + <code>--shot</code> 截图 + 打包内容对」；这台机器上没真装过。</li>
+      <li>批注层在真屏幕上写字的那一步，也只有自检和截图，没人真正用手写板试过。</li>
+      <li>响铃用系统合成音：音量跟系统走，没法保证「够响」；要是嫌小，可以换成一段固定音效（多点 20 KB）。</li>
+    </ul>
+
+    <p class="note" style="margin-top:22px">本页是意见稿，<b>没有改任何代码</b>。你点头之后按第 9 节的批次开工；投标书等这一版定稿再写，免得写的功能最后没做。</p>
+  </section>
+
+</div>
+</main>
+
+<footer><div class="wrap">
+  <span>SmartDock 2.0 意见书</span><span>·</span><span>2026-11-11</span><span>·</span>
+  <span>单文件、无外链；数据取自本地测试服务的真实响应</span>
+</div></footer>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var hhmm = function (m) {
+    var h = Math.floor(m / 60), mm = m % 60;
+    return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm;
+  };
+
+  /* ── 课表（周一，取自 dock/src/data_gen.h 的真实数据） ─────────────── */
+  var SLOTS = [
+    { a: 450, b: 475, k: 'lesson', d: '数学', t: '张新新', s: '数学' },
+    { a: 480, b: 525, k: 'lesson', d: '数学', t: '张新新', s: '数学' },
+    { a: 550, b: 595, k: 'lesson', d: '科学', t: '金珍宽', s: '科学' },
+    { a: 605, b: 650, k: 'lesson', d: '英语', t: '施蓓蕾', s: '英语' },
+    { a: 670, b: 705, k: 'lesson', d: '美术', t: '陈向东', s: '美术' },
+    { a: 705, b: 740, k: 'rest', d: '午休', s: '午休' },
+    { a: 740, b: 760, k: 'rest', d: '午自修', s: '午自' },
+    { a: 760, b: 800, k: 'lesson', d: '社会', t: '林晨露', s: '社会' },
+    { a: 810, b: 855, k: 'lesson', d: '社会', t: '林晨露', s: '社会' },
+    { a: 865, b: 915, k: 'lesson', d: '语文', t: '池春阳', s: '语文' },
+    { a: 925, b: 970, k: 'lesson', d: '体育', t: '陈雷迅', s: '体育' },
+    { a: 980, b: 1020, k: 'lesson', d: '语文', t: '池春阳', s: '托管' },
+    { a: 1020, b: 1045, k: 'rest', d: '晚饭', s: '晚饭' },
+    { a: 1045, b: 1065, k: 'rest', d: '晚自修', s: '晚自' },
+    { a: 1065, b: 1080, k: 'read', d: '晚读', s: '晚读' },
+    { a: 1080, b: 1125, k: 'lesson', d: '英语', t: '施蓓蕾', s: '自1' },
+    { a: 1135, b: 1180, k: 'lesson', d: '社会', t: '林晨露', s: '自2' },
+    { a: 1190, b: 1235, k: 'lesson', d: '英语', t: '施蓓蕾', s: '自3' }
+  ];
+  var T0 = 390, T1 = 1290, SPAN = T1 - T0;
+  var MEAL = [{ a: 670, b: 752, name: '午饭' }, { a: 990, b: 1072, name: '晚饭' }];
+
+  function slotAt(m) {
+    for (var i = 0; i < SLOTS.length; i++) if (m >= SLOTS[i].a && m < SLOTS[i].b) return SLOTS[i];
+    return null;
+  }
+  function nextAfter(m) {
+    for (var i = 0; i < SLOTS.length; i++) if (SLOTS[i].a > m) return SLOTS[i];
+    return null;
+  }
+  function mealAt(m) {
+    for (var i = 0; i < MEAL.length; i++) if (m >= MEAL[i].a && m < MEAL[i].b) return MEAL[i];
+    return null;
+  }
+
+  /* ── 队列（三楼，晚饭第 1 批的顺序；八11 是第 3 个） ──────────────── */
+  var BASE = [
+    { n: '八9班', st: 'orange' }, { n: '八10班', st: 'orange' }, { n: '八11班', st: 'orange' },
+    { n: '八12班', st: 'white' }, { n: '八13班', st: 'white' }, { n: '九12班', st: 'white' },
+    { n: '九13班', st: 'white' }, { n: '七11班', st: 'white' }, { n: '七12班', st: 'white' }
+  ];
+  var Q = [];
+  function resetQ() { Q = BASE.map(function (c) { return { n: c.n, st: c.st }; }); }
+  function orders() {
+    var o = {}, k = 0;
+    Q.forEach(function (c) { if (c.st === 'orange' || c.st === 'green') { k++; o[c.n] = k; } });
+    return o;
+  }
+  function ours() { for (var i = 0; i < Q.length; i++) if (Q[i].n === '八11班') return Q[i]; return null; }
+
+  var SIM = { min: 693, lastGreen: false };
+
+  /* ── 卡片 ──────────────────────────────────────────────────────────── */
+  function badgeText() {
+    var o = ours(), ord = orders()[o.n];
+    if (!o) return '';
+    if (o.st === 'green') return '三楼 · 已叫号';
+    if (o.st === 'red') return '三楼 · 已进入食堂';
+    if (o.st === 'orange') return ord === 1 ? '三楼 · 队首' : '三楼 · 排队中 第' + ord + '位';
+    return '三楼 · 未排队';
+  }
+  function stripText() {
+    var o = ours(), ord = orders()[o.n], m = SIM.min;
+    var meal = mealAt(m) || (m < 900 ? { name: '午饭' } : { name: '晚饭' });
+    var batch = m < 900 ? '第2批 11:47' : '第1批 17:00';
+    var ahead = Math.max(0, (ord || 1) - 1);
+    var left = meal.name;
+    var txt, cls;
+    if (o.st === 'green') { txt = '已叫号 · 可以下楼'; cls = 'go'; }
+    else if (o.st === 'red') { txt = '已进入食堂'; cls = 'done'; }
+    else if (o.st === 'orange') {
+      txt = ahead === 0 ? '队首 · 下一个就叫我们' : '排队中 · 前面还有 ' + ahead + ' 个班';
+      cls = 'wait';
+    }
+    else { txt = '还没排队'; cls = 'done'; }
+    return { meal: left, txt: txt, right: batch, cls: cls, ahead: ahead };
+  }
+  function renderDock() {
+    var m = SIM.min, sl = slotAt(m), nx = nextAfter(m);
+    var o = ours(), ord = orders()[o.n];
+    if (o.st === 'green' && !SIM.lastGreen) flashBell();
+    SIM.lastGreen = (o.st === 'green');
+
+    $('#dCur').textContent = sl ? sl.d : '没课';
+    var teach = $('#dTeach');
+    if (sl && sl.t) { teach.textContent = sl.t; teach.hidden = false; } else { teach.hidden = true; }
+    if (sl) {
+      var remSec = sl.b * 60 - (m * 60 + 20);
+      $('#dRem').textContent = '剩余 ' + Math.max(0, Math.ceil(remSec / 60)) + ' min';
+      $('#dRem').hidden = false;
+    } else { $('#dRem').hidden = true; }
+    $('#dNext').textContent = nx ? (nx.d + ' · ' + hhmm(nx.a)) : '明天 07:30 早自修';
+    $('#dTime').textContent = '北京时间 ' + hhmm(m) + ':20';
+    $('#dBadge').textContent = badgeText();
+
+    var s = stripText(), on = !!mealAt(m) || o.st === 'green';
+    var q = $('#dQ');
+    q.className = 'dock__q ' + s.cls + (on ? ' on' : '');
+    $('#dQl').textContent = s.meal;
+    $('#dQs').textContent = s.txt;
+    $('#dQr').textContent = s.right;
+
+    var rq = $$('.rail__q');
+    rq.forEach(function (el) {
+      el.className = 'rail__q ' + (o.st === 'green' ? 'go' : o.st === 'red' ? 'done' : '');
+      var sp = el.querySelector('span');
+      if (sp) sp.textContent = o.st === 'green' ? '已叫号' :
+        o.st === 'red' ? '已进入' : o.st === 'orange' ? ('第' + ord + '位') : '未排队';
+    });
+    var tq = $('.scr__top .tq');
+    if (tq) {
+      tq.className = 'tq' + (o.st === 'green' ? ' go' : '');
+      tq.innerHTML = '<i></i>' + (o.st === 'green' ? '可以下楼' : o.st === 'red' ? '已进入食堂'
+        : o.st === 'orange' ? ('三楼 第' + ord + '位') : '未排队');
+    }
+    var tclk = $('.scr__top .clk');
+    if (tclk) tclk.textContent = hhmm(m);
+    var tsub = $('.scr__top b'), trem = $('.scr__top .rem'), tnx = $('.scr__top .nx');
+    if (tsub) tsub.textContent = sl ? sl.d : '没课';
+    if (trem) trem.textContent = sl ? '剩余 ' + Math.max(0, Math.ceil((sl.b * 60 - (m * 60 + 20)) / 60)) + ' min' : '—';
+    if (tnx) tnx.textContent = nx ? ('下节课 ' + nx.d + ' · ' + hhmm(nx.a)) : '明天 07:30 早自修';
+
+    updateRail(sl, m);
+    var c1 = $('#qClock'), c2 = $('#tClock2');
+    if (c1) c1.textContent = hhmm(m);
+    if (c2) c2.textContent = hhmm(m);
+    var cur = $('#tlCursor');
+    cur.style.left = ((m - T0) / SPAN * 100) + '%';
+    $('#tlLabel').textContent = hhmm(m);
+  }
+  function flashBell() {
+    var b = $('#qBell'); if (!b) return;
+    b.hidden = false;
+    b.classList.remove('flash');
+    void b.offsetWidth;
+    b.classList.add('flash');
+    setTimeout(function () { b.hidden = true; }, 5200);
+  }
+
+  /* ── 迷你侧栏：环形 + 科目 + 时间 ─────────────────────────────────── */
+  var C = 2 * Math.PI * 19.0;
+  function updateRail(sl, m) {
+    var frac = sl ? (sl.b * 60 - (m * 60 + 20)) / ((sl.b - sl.a) * 60) : 0;
+    frac = Math.max(0, Math.min(1, frac));
+    [$('#railOld'), $('#railNew')].forEach(function (r) {
+      if (!r) return;
+      var arc = $('.rail__arc', r);
+      if (arc) {
+        arc.setAttribute('stroke-dasharray', C.toFixed(1));
+        arc.setAttribute('stroke-dashoffset', (C * (1 - frac)).toFixed(1));
+      }
+      var tx = $('.rail__ring text', r);
+      if (tx) tx.textContent = sl ? String(Math.ceil((sl.b * 60 - (m * 60 + 20)) / 60)) : String(m % 60);
+      var sb = $('.rail__subj', r);
+      if (sb) sb.textContent = sl ? (sl.k === 'lesson' ? sl.d : sl.d) : '没课';
+      var tm = $('.rail__time', r);
+      if (tm) tm.textContent = hhmm(m);
+    });
+  }
+
+  /* ── 时间轴 ───────────────────────────────────────────────────────── */
+  function buildTimeline() {
+    var bar = $('#tlBar');
+    if (!bar) return;
+    SLOTS.forEach(function (s) {
+      var d = document.createElement('div');
+      d.className = 'tl__b' + (s.k === 'rest' ? ' rest' : (s.k === 'read' ? ' self' : ''));
+      d.style.left = ((s.a - T0) / SPAN * 100) + '%';
+      d.style.width = ((s.b - s.a) / SPAN * 100) + '%';
+      d.textContent = (s.b - s.a) >= 24 ? s.s : '';
+      d.title = s.d + ' ' + hhmm(s.a) + '–' + hhmm(s.b);
+      bar.appendChild(d);
+    });
+    var hours = $('#tlHours');
+    if (hours) {
+      [390, 480, 600, 720, 840, 960, 1080, 1200, 1290].forEach(function (m, i, arr) {
+        var sp = document.createElement('span');
+        sp.textContent = hhmm(m);
+        var pct = (m - T0) / SPAN * 100;
+        sp.style.left = pct + '%';
+        if (i === 0) sp.style.transform = 'none';
+        if (i === arr.length - 1) sp.style.transform = 'translateX(-100%)';
+        hours.appendChild(sp);
+      });
+    }
+    var meal = $('#tlMeal');
+    MEAL.forEach(function (mm) {
+      var i = document.createElement('i');
+      i.style.left = ((mm.a - T0) / SPAN * 100) + '%';
+      i.style.width = ((mm.b - mm.a) / SPAN * 100) + '%';
+      meal.appendChild(i);
+      var sp = document.createElement('span');
+      sp.textContent = '饭点 · ' + mm.name;
+      sp.style.left = (((mm.a + mm.b) / 2 - T0) / SPAN * 100) + '%';
+      meal.appendChild(sp);
+    });
+  }
+
+  /* ── 队列面板 ─────────────────────────────────────────────────────── */
+  var STATE_TXT = { white: '未排队', orange: '排队中', green: '已叫号 · 去食堂', red: '已进入食堂' };
+  function renderQ() {
+    var host = $('#qlist');
+    if (!host) return;
+    var ord = orders(), html = '';
+    Q.forEach(function (c) {
+      var o = ord[c.n];
+      var top = (c.st === 'orange' && o === 1);
+      html += '<div class="qrow ' + c.st + (c.n === '八11班' ? ' ours' : '') + (top ? ' top' : '') + '">' +
+        '<span class="ord">' + (o || '') + '</span>' +
+        '<span class="nm">' + c.n + '</span>' +
+        '<span class="st">' + STATE_TXT[c.st] + '</span></div>';
+    });
+    host.innerHTML = html;
+    renderDock();
+  }
+  function stepQueue() {
+    var i, g = -1, o = -1;
+    for (i = 0; i < Q.length; i++) {
+      if (Q[i].st === 'green' && g < 0) g = i;
+      if (Q[i].st === 'orange' && o < 0) o = i;
+    }
+    if (g >= 0) Q[g].st = 'red';
+    else if (o >= 0) Q[o].st = 'green';
+    renderQ();
+  }
+
+  /* ── 字体溢出演示 ─────────────────────────────────────────────────── */
+  var OF = { fix: false };
+  var _meas = null;
+  function measure(text, size) {
+    if (!_meas) {
+      _meas = document.createElement('span');
+      _meas.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;' +
+        'font-family:"Microsoft YaHei",system-ui;font-weight:700;';
+      document.body.appendChild(_meas);
+    }
+    _meas.style.fontSize = size + 'px';
+    _meas.textContent = text;
+    return Math.round(_meas.getBoundingClientRect().width);
+  }
+  function renderOverflow() {
+    var t = $('#ofText'), box = $('#ofBox'), note = $('#ofNote');
+    if (!t || !box) return;
+    var text = $('#ofSubject').value;
+    var avail = 118, sizes = [20, 18, 16, 14];
+    var natural = measure(text, 20);
+    t.textContent = text;
+    t.style.fontSize = '20px';
+    t.style.textOverflow = 'clip';
+    box.style.overflow = 'hidden';
+    if (!OF.fix) {
+      note.style.color = '#A8501F';
+      note.textContent = '未修复：字宽 ' + natural + ' px > 可用 ' + avail +
+        ' px —— 多出来的 ' + (natural - avail) + ' px 在真卡片上会压到「剩余 3 min」上。';
+      return;
+    }
+    var pick = sizes[sizes.length - 1];
+    for (var i = 0; i < sizes.length; i++) {
+      if (measure(text, sizes[i]) <= avail) { pick = sizes[i]; break; }
+    }
+    t.style.fontSize = pick + 'px';
+    var w = measure(text, pick);
+    if (w > avail) {
+      t.style.textOverflow = 'ellipsis';
+      note.style.color = '#4A6234';
+      note.textContent = '修复：缩到 ' + pick + ' px 仍有 ' + w + ' px，差 ' + (w - avail) + ' px → 截断加省略号（最坏情况）。';
+    } else {
+      note.style.color = '#4A6234';
+      note.textContent = '修复：' + pick + ' px，字宽 ' + w + ' px，放进 ' + avail + ' px 里还有 ' + (avail - w) + ' px 余量。';
+    }
+  }
+
+  /* ── 初始化 ───────────────────────────────────────────────────────── */
+  function init() {
+    $$('.tbl').forEach(function (t) {
+      if (t.parentNode && t.parentNode.classList && t.parentNode.classList.contains('tblwrap')) return;
+      var w = document.createElement('div');
+      w.className = 'tblwrap';
+      t.parentNode.insertBefore(w, t);
+      w.appendChild(t);
+    });
+    resetQ();
+    buildTimeline();
+    renderQ();
+
+    var ranges = $$('#tRange, #tRange2');
+    function setMin(v) {
+      SIM.min = v;
+      ranges.forEach(function (r) { if (+r.value !== v) r.value = String(v); });
+      renderDock();
+    }
+    ranges.forEach(function (r) {
+      r.value = String(SIM.min);
+      r.addEventListener('input', function () { setMin(+r.value); });
+    });
+
+    var nb = $('#qNext'), rb = $('#qReset');
+    if (nb) nb.addEventListener('click', stepQueue);
+    if (rb) rb.addEventListener('click', function () { resetQ(); SIM.lastGreen = false; renderQ(); });
+
+    var subj = $('#ofSubject');
+    if (subj) subj.addEventListener('change', renderOverflow);
+    var fix = $('#ofFix');
+    if (fix) fix.addEventListener('click', function () {
+      OF.fix = !OF.fix;
+      fix.setAttribute('aria-pressed', OF.fix ? 'true' : 'false');
+      fix.textContent = OF.fix ? '修复后 ✓' : '修复后';
+      renderOverflow();
+    });
+    renderOverflow();
+
+    var scr = $('#scr');
+    if (scr) {
+      $$('[data-w]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var w = b.getAttribute('data-w');
+          scr.classList.toggle('scr--half', w === 'half');
+          $$('[data-w]').forEach(function (x) {
+            x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+          });
+        });
+      });
+      $$('[data-scr]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var mode = b.getAttribute('data-scr');
+          scr.classList.remove('scr--rail', 'scr--card');
+          if (mode === 'rail') scr.classList.add('scr--rail');
+          if (mode === 'card') scr.classList.add('scr--card');
+          $$('[data-scr]').forEach(function (x) {
+            x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+          });
+        });
+      });
+    }
+    $$('a[data-noop]').forEach(function (a) {
+      a.addEventListener('click', function (e) { e.preventDefault(); });
+    });
+
+    renderDock();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

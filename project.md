@@ -25,6 +25,7 @@
 | 热铁盒 | 站点 `jinsuper` | https://jinsuper.rth1.xyz | ✅ 正常 |
 | 热铁盒 | 站点 `jinsuper.cn` | https://www.jinsuper.cn | ✅ 正常 |
 | 热铁盒 | 站点 `jinsuper.cn` | https://jinsuper.cn | ⚠️ **证书错误**，见 §10.2 |
+| 热铁盒 | 站点 `homework.jinsuper.cn` | https://homework.jinsuper.cn | ✅ 正常（**外壳站**：只部署一个 `index.html`，iframe 主站作业页，见 §4.7） |
 | GitHub Pages | `JinSuperOfficial/JinSuper.github.io` | https://jinsuperofficial.github.io/ | ✅ 正常，未绑自定义域名 |
 
 热铁盒账号里还有第三个站点 `class11`，跟本项目无关，别动。
@@ -518,6 +519,45 @@ node build\gen-hwk-index.mjs                  # 按目录实际内容重建 inde
   点遮罩也关。读不到索引 / 条目时窗口里明说是哪个路径读不到
   （`file://` 直接打开读不到，要 `部署.cmd serve` 或线上）。
 
+#### 外观 / 布局 / 一键截图（2026-11 加，只影响这一个页面）
+
+三条都是"只影响这一页"的观感开关，和整站主题（`lib/theme.js` 的 `data-appearance` /
+`data-accent`）分开、各管各的：
+
+- **外观皮肤** `<html data-hw-skin="deepseek">`：纸感（默认）/ DeepSeek 蓝色极简。
+  皮肤**整份重写色 token**（亮/暗各一套）：白底、蓝强调 `#3D5AF1`（白字压上去 5.27:1）、
+  标题改无衬线大字 `clamp(32px,6.4vw,66px)`；`applyTint()` 的色相斜坡也按皮肤切
+  （`RAMPS`：纸感 = 冷灰蓝→陶土橙，DeepSeek = 一路蓝）。对比度有测试盯着（≥4.5:1）。
+- **布局** `<html data-hw-layout="two">`：`normal`（默认，一列到底）/ `two`（一行两个科目）。
+  two **只改 CSS**（`tbody` 两列网格、每行成一张小卡片），DOM 一个节点都不动 ——
+  勾选、Tab 顺序、时光机、更新日志全不受影响；手机上（≤767px）自动压回单栏；
+  双栏下滚动轨道的科目刻度会两两重叠，所以藏掉（thumb 还在）。
+- **一键截图**：右上角「截图」→ 按当前外观/布局现画一张 **2 倍 PNG**（默认 1440px 宽）。
+  ⚠️ **为什么不是像素级拷屏**：Chromium 现在把**任何含 `<foreignObject>` 的 SVG** 判成
+  "非干净来源"，画进 canvas 再导出会抛 `Tainted canvases may not be exported`
+  （Chrome 140 实测，连 100×50 的空壳 SVG 一样失败）。所以改走 **Canvas 2D 现画**：
+  数据从 DOM 现读，正文一个字不少、颜色跟当前皮肤/明暗一致，只是排版是"分享卡片"那种。
+
+开关都在右上角那排按钮里（`#skinBtn` / `#layoutBtn` / `#shotBtn`），手机上在底部动作面板里
+（`data-keep-open` 让面板别点一下就收）。偏好存 `localStorage['hw.skin']` / `['hw.layout']`；
+URL 也能临时指定：`?skin=deepseek`、`?layout=two` —— **URL 参数只对这次加载有效、不写盘**。
+
+#### 作业专用域名 `homework.jinsuper.cn`
+
+- 热铁盒里是**独立的第 4 个站**，只部署 `dist-homework/`（3 个文件：外壳页 + 两个图标）。
+  源头是 `build/template/hwk-domain.html`，由 `build/lib/site-shell.mjs` 组装（内容没变不写盘）。
+- 外壳 = 一条身份条 + 一整页 iframe，iframe 指向
+  `https://www.jinsuper.cn/class/homework.html?skin=deepseek`；外壳自己的 query
+  （`theme` / `skin` / `layout` / `appearance` / `accent`）会透传进去。
+- **为什么不复制一份作业页**：作业数据只在主站一处，iframe 永远看到最新那份；
+  勾选框的 `localStorage` 跟着主站 origin 走，两个域名上打勾算同一份。
+- 部署：`rth-sites.json` 里那条带 `outdir: "dist-homework"` + `shell: true`，
+  `deploy.mjs` 对它传 `--outdir`（不传的话 CLI 会用 `rth-host.json` 的 `dist/`，把整站 86MB 也发过去）。
+  控制台的「与云端比对」会过滤掉 `shell: true` 的站 —— 别拿整站去跟 3 个文件比。
+- 备注：`better-theme` 是**设计 skill 的名字**，不是站内路径；这个外壳页就是照它的规范做的
+  （近白底 + 一点 DeepSeek 蓝、无渐变、无外部字体、圆角 ≤12px、动效 240ms 且
+  `prefers-reduced-motion` 兜底、系统暗色时外壳和里面的页面一起转暗）。
+
 ### 4.8 桌面版（Electron，`desktop\`）
 
 把整站装进一个窗口：默认开云端主站，连不上自动回落，顶上永远有一条统一 topbar
@@ -541,6 +581,16 @@ npm run dist:win   # 打 Windows 免安装 exe → desktop\release\
 - **离线副本**：打包时用 `extraResources` 把 `jinsuper.rth1.xyz\` 拷进 `resources\site`，
   运行时由 `src\local-server.js` 在 `127.0.0.1` 随机端口起静态服务（支持 Range）。
   **不能走 `file://`** —— 站点清单是 `fetch` 出来的，`file://` 下会被 CORS 拦掉。
+- **作业编辑器的「应用」**（1.1.0 加）：把本机 `userData\hwk\` 里的作业**只覆盖、不删除**地
+  写进内置站点副本的 `class\data\hwk\`，再用 `build\lib\hwk-index.mjs`（和 `gen-hwk-index.mjs`
+  同一份实现）重建 `index.json` + `index-produce.json`。目标目录走 `local-server.js` 的
+  `siteRoot()`：没做过「云端同步」更新时就是 `<安装目录>\resources\site`。
+  它是**本机**行为，不联网、不碰云端；上云还是旁边的「同步到云端」。
+- **常用内容预设**：内置模板和自定义预设都走 `src\ui\hwk\format.js` 的标记语言；
+  预设存 `localStorage['hwk.presets.v1']`。科目（`语文…地理/自定义/无`）只作分组标签，
+  卷次支持 `①/②/A/B/自定义/无`，每个模板可勾「允许括号备注」（输出 `（八上）`），
+  自定义模板支持 `%p`、`%e` 占位符并在弹窗里生成填空。解析是「宽进严出」：
+  P 可省、`-P`、`P12 - P14`、各类括号备注、书名后/行尾的备注都认，输出仍是一行规整标记。
 - **设置**落在 `userData\settings.json`（主站/来源、两档回落、缩放、窗口位置）。
   开发机上挂了本地代理时用 `JSD_PROXY=… npm start` 指给 Chromium；打包版不读它。
 - **产物与发布**：`release\` 下的 `JinSuper-<版本>-portable.exe` 是 Windows 免安装版，
@@ -591,8 +641,16 @@ cd android && ./gradlew testDebugUnitTest   # 纯 JVM 单测，不用真机
 cd android && ./gradlew assembleRelease     # 打正式包（签名走环境变量）
 ```
 
-- **一个 APK + 三个 `activity-alias`**（对齐桌面版的「同一个 exe + 一个参数」）：
-  `811 看作业`（默认）/ `811 录作业`（先过密码门）/ `811 设置与同步`。
+- **壳层是「底栏四项」**（2026-10-16 改版，用户定）：`作业 / 班级 / 百宝箱 / 我的`。
+  前三项是站点页面（各一个 WebView，切走只 `onPause` 不销毁 —— 切回来瞬间恢复、
+  还停在原来的滚动位置），第四项是壳层页面（账号 + 设置）。路径映射**用户指定**，
+  写在 `ui/Shell.kt` 的 `Tab.path`：`作业 → /class/homework.html`、
+  `班级 → /class/index.html`（811 专区）、`百宝箱 → /index.html`（整站首页）。
+- **一个 APK + 两个 `activity-alias`**（对齐桌面版的「同一个 exe + 一个参数」）：
+  `811 班级百宝箱`（→「百宝箱」）/ `811 看作业`（→「作业」）。
+  **「录作业」没有桌面图标** —— 唯一入口在「我的」里，进去先过密码门。
+  原来那两枚（录作业 / 设置与同步）是用户点名撤掉的：设置页偶尔进一次，
+  占桌面位置纯属浪费；编辑器是管理员用的，不该跟同学那两枚抢位置
   **模式不读 intent extra** —— 从桌面图标启动没有 extra，所以每个 alias 用
   `<meta-data name="jsd.mode">` 声明，`MainActivity` 用 `componentName` 反查自己的 alias。
   用 extra 的话「点图标」这条路永远是 view，edit 那个图标就废了。
@@ -638,6 +696,32 @@ cd android && ./gradlew assembleRelease     # 打正式包（签名走环境变�
   **口令不入库**，存密码管理器。口令与 App 内作业密码相同（`114514`）这件事是
   **用户明确拍板接受的风险**，详见 `android/README.md` 那一节，别当 bug 改。
   正式发出去的包必须一直用这把钥匙签，换了就等于装过旧版的机器永远无法覆盖安装。
+- **本地账号**（`AccountStore`）：只收**姓名 + 性别**，纯本机、不联网、不上传。
+  性别决定主题（**男蓝女粉**；没填回落蓝 —— 和桌面图标同一套色系）。
+  首次启动弹「个性化使用体验」，**必须能跳过**（第一次打开就被表单拦住，同学会直接卸载）。
+  用户明确说过「不需要其他」，加字段前先问。
+- **离线缓存的正确做法是切缓存模式，不是自己写 HTTP 层**：
+  有网 `LOAD_DEFAULT`（拿最新内容并自动进缓存）、断网 `LOAD_CACHE_ELSE_NETWORK`
+  （不验证直接用缓存）。**别去 `shouldInterceptRequest` 里接管整站** ——
+  那等于把 Chromium 的网络栈搬一遍，重定向 / Cookie / gzip / Range 漏一条站点就当场坏。
+  这条**必须切**的原因：站点 HTML 的缓存头是 `cache-control: private, max-age=1`，
+  1 秒后就过期，默认模式下断网时会去重新验证然后白屏（缓存里明明有内容）。
+  联网判据要带 `NET_CAPABILITY_VALIDATED` —— 只连上一个没有出口的 WiFi（学校很常见）
+  同样是断网。
+- **桌面图标只有两枚**，加之前先问用户（多出来的图标是负担）。当前：
+  `811 班级百宝箱`（mode=box）/ `811 看作业`（mode=homework）。
+  `build/test-android.mjs` 有一条断言钉住「正好两枚」，防止以后悄悄加回来。
+- **图标是满幅瓷砖**（浅蓝 `#D6E4F7` 底 + 深蓝 `#1E3A6E` 图案，对比度 8.64:1）。
+  原设计（`.agents/general.svg` 的圆角方块 + 圆环 + 立方体）**几何一个数没动**，
+  只换了配色 —— 用户说过「稍微改一下」，不要重画。
+  做成满幅是因为**启动器遮罩是圆形/squircle**：原来那版按方形画布设计、
+  四周留白，深色壁纸下那圈透明就显成「大黑边」，而且三枚填充率差了 2.5 倍。
+- **图标只有矢量图，没有光栅兜底**：`drawable/ic_launcher_general.xml`（API 24/25 用
+  `android:icon` 直接指）+ `mipmap-anydpi-v26/ic_launcher_general.xml`（自适应）。
+  矢量图 API 21+ 就支持，所以**不需要** mdpi~xxxhdpi 那 5 套 PNG。
+  ★ 别再想着用 ImageMagick 生成 PNG 兜底 —— **这台机器上它的内建 SVG 渲染器是坏的**
+  （连一个圆角矩形都渲染成空白，实测三种基本图元全空）。要看图标长什么样，
+  起个本地 http 服务用真浏览器看（`localhostForwarding` 开着，Windows 侧能访问）。
 - **写这个目录时三条硬规矩**（都踩过）：
   1. `.gradle.kts` **顶上只能用 `//` 行注释** —— 用块注释会让 Kotlin 脚本编译器
      把整个文件编译成**空脚本**（不报错、plugin 全不生效），报出来的是
@@ -645,7 +729,141 @@ cd android && ./gradlew assembleRelease     # 打正式包（签名走环境变�
   2. Kotlin 注释里**别写「斜杠 + 星号」**（比如 `queue/` 后面跟个 `*`）—— 会嵌套开一层，
      括号配不平，报的行号在文件末尾；
   3. XML 注释里**别写连续两个减号** —— 那是 XML 语法错误，aapt 直接拦下
-     （写 CSS 变量名时最容易犯：`--bg` 要写成「背景色」）。
+     （写 CSS 变量名时最容易犯：`--bg` 要写成「背景色」）；
+  4. **`JinSuperApp.onCreate` 里调任何「要求 WebView 还没初始化」的方法，都必须
+     `try / catch (IllegalStateException)` 兜住**（2026-10 真机闪退换来的，见下面那条）。
+
+- **真机闪退过：`setDataDirectorySuffix` 在小米 HyperOS 上必炸**（2026-10-16 修）。
+  那次的现象是**三个桌面图标一点全闪退**，抓到的栈是：
+
+  ```
+  RuntimeException: Unable to create application xyz.rth1.jinsuper811.JinSuperApp:
+    IllegalStateException: Can't set data directory suffix: WebView already initialized
+      at WebViewFactory.setDataDirectorySuffix
+      at xyz.rth1.jinsuper811.JinSuperApp.onCreate
+  ```
+
+  病根不是我们写错了，而是**这句能不能生效不由我们决定**：它要求
+  「WebView 还没初始化」，而这行写在 `Application.onCreate` 里 —— 那已经是进程起来之后
+  最早能跑用户代码的地方，没有更早的位置可挪。小米 HyperOS 2（Android 15）会在这之前
+  先起 WebView 的沙箱子进程预热，日志里那 100 毫秒的时间差一眼可见：
+
+  ```
+  22:23:25.675  Start proc .../SandboxedProcessService0:0  caller=xyz.rth1.jinsuper811
+  22:23:25.775  FATAL EXCEPTION
+  ```
+
+  修法是加大 try/catch 退回系统默认目录（`JinSuperApp.kt` 里那段注释写了完整来龙去脉）。
+  **为什么不是删掉那一句**：它在 API 28+ 上对**多进程**应用是真需求（每个进程的 WebView
+  要各自的数据目录）。我们是单进程（manifest 里没有任何 `android:process`），所以这层
+  隔离当前用不上 —— 但留着 try 不亏，真加多进程时 Chromium 会抛它自己的另一个异常，藏不住。
+
+  ★ 这条最值钱的地方在于**它为什么没被测出来**：那 100 条 JVM 单测跑在纯 JVM 上，
+  没有 WebView；`build\test-android.mjs` 当时也只测了「写没写」而不是「崩不崩」。
+  现在 `test-android.mjs` 补了两条静态断言钉住它 —— 单进程前提 + `JinSuperApp.kt` 里
+  所有 `WebView.*(` 静态调用要么带 `catch (IllegalStateException)`、要么在显式白名单里
+  （目前白名单只有随时可调的 `setWebContentsDebuggingEnabled`）。**但静态断言只能防复发，
+  改了启动路径还是要真机点一遍图标**，别只看测试绿。
+
+### 4.10 作业留言板（`class/data/msg-api.php` + KV）
+
+作业页最下面那块「留言板」（`#msgCard`），头上的「留言」按钮滚过去并把光标放进输入框。
+
+- **接口**：`class/data/msg-api.php`，四个动作 `list` / `post` / `del` / `ping`，
+  **永远回一段能 parse 的 JSON**（错误也塞进 `ok:false`）。用热铁盒 PHP 云函数 + KV（`new Database('hw_msg')`）。
+- **键**：一条留言一个键 `m-<date>-<11 位秒级时间戳>-<6 位十六进制>`（时间戳定宽 ⇒ 字典序 = 时间序），
+  值 `{"n":名字,"t":正文,"at":ISO}`。键名只能 ASCII，中文名字先 md5 再当键。
+- **名单**：`class/data/roster.json`（811.xlsx 那份 51 人），服务端也按它校验；
+  名单读不到就「放行但截长度」并在响应里标 `roster:false`（否则一次漏拷名单整块就用不了）。
+- **治理**：同一人 20 秒冷却、每人每天 40 条、全库 600 条（超了从最旧的删）、正文 160 字（页面 120）。
+- **删除**：只有 **金旭 + 口令 `114514`**（用户原话：不用藏，同学看不懂 HTML）。
+  页面选中「金旭」才出现口令框和每条的「删除」，服务端再校验一遍名字和口令。
+
+**三端降级（这块最容易改坏，别改成「拿不到就报错」）**：
+
+| 环境 | `.php` 会怎样 | 留言板变成 |
+|:--|:--|:--|
+| 热铁盒 `www.jinsuper.cn` | 真执行 | 云端 |
+| GitHub Pages | 当**源码**返回（text/plain） | 本机（`localStorage['hw.msg.local.<日期>']`） |
+| 桌面 / 安卓的离线副本 | 本地服务一律 404 | 本机 |
+
+页面只认「能不能拿到合法 JSON」：拿不到就切本机、并明说「只在这个浏览器里」；
+上次从云端拉到的留言会留在 `hw.msg.cache.<日期>`，本机模式里一起显示（不会丢）。
+留言正文一律 `textContent` 写入，不拼 innerHTML。
+
+★ **本机没有 PHP**：`npm run check` 里用 jsdom 把「本机」「云端」两种都跑了一遍
+（`test-homework.mjs` 的 F8b / F8c），但**没有真的执行过一次 PHP** —— 上线后先自己发一条试试。
+
+### 4.11 作业报表与随机抽选（`class/report.html` / `class/random.html`）
+
+两个新页面都挂在 811 工具箱的「桌面」上（`class/tools.json` 两条 + `lib/manifest.js` 两个图标
+`chart` / `draw`），纯静态、没有后端。
+
+- **作业报表**：读 `class/data/hwk/index.json` 再并发取每份记录，按科目聚合
+  **天数**（出现过几天）+ **条数**（该科正文的非空行数），按 ISO 周出分布，点一科看它哪天留过，
+  右上「找科目」过滤。口径与作业页同源：`splitLines` 那套拆行（也认被转义的 `\n`）、
+  保留字 = 作业页 `INLINE_RESERVED` + `笔记`、五科别名（`chinese` / `yuwen` / `math` …）算同一科。
+  **不算完成率** —— 勾选状态在本机 localStorage，重算哈希迟早走样，一份实现就够了。
+- **随机抽选（大屏舞台）**：从同一份 `roster.json` 抽 1–6 人；`crypto.getRandomValues` + 拒绝采样
+  （不取模，避免偏）+ 洗牌取前 n。勾「不重复」时本轮抽过的人不再进池子，记在
+  `localStorage['pick.drawn']`。整页铺满视口：动态光束 / 极光 / 粒子画布 / 冲击波 / 逐字揭晓，
+  空格抽、F 全屏、R 重置；`prefers-reduced-motion` 时全部停下。舞台只有一份实现
+  `class/random-stage.css` + `class/random-stage.js`，`dock/gen-html.mjs` 把它原样内联进
+  `class/pick.html` 与 `dock/out/随机抽选.html`，所以站点版和单文件版不会各写一套。
+  签筒那张图仍是手画的 inline SVG（`<svg class="art">`），没有任何外部资源。
+
+### 4.12 Windows 小工具（`dock/`，C++ 静态编译）
+
+仓库里**唯一一份 C++ 源码**，产物不进站点（`prep-deploy` 只镜像 `jinsuper.rth1.xyz/`），
+发到网盘，链接写在站点的 `/download.html`。
+
+| 产物 | 说明 |
+|:--|:--|
+| `smart_dock.exe` | 智慧悬浮窗 v1.1.0：当前科目 + 剩余分钟 / 下节课 / 北京时间；按钮「随机抽选 / 作业 / 笔 / 设置」；设置里「开机自启」+「显示优先级（置顶 / 仅次于全屏 / 普通窗口）」+「退出」 |
+| `random_pick.exe` | 随机抽选启动器：优先打开同目录的 `随机抽选.html`（大屏舞台），找不到才退回 280×206 小窗；51 人、一次运行内不重复 |
+| `随机抽选.html` | 大屏网页版（单文件、名单内嵌），站点上那份是 `/class/pick.html`，两边由同一个脚本从 `random-stage.*` 内联生成 |
+
+- **编译**：`dock/build.cmd`（在 Windows 上跑，MinGW-w64 g++ + windres）。
+  参数里有 `-static -static-libgcc -static-libstdc++` ⇒ 不依赖任何运行时 DLL，
+  这就是需求里的「无需运行时环境」。脚本先 `xcopy` 到 `%TEMP%` 再编译 ——
+  g++ 打不开 `\\wsl.localhost\…`（`Invalid argument`）。
+- **`build.cmd` 必须 CRLF + 纯 ASCII**：LF 换行会让 cmd 按字节偏移读错行
+  （实测 `windres` 被读成 `'NDRES'`）。这条和 `部署.cmd` 是同一类坑。
+- **数据在编译期**：`node dock/gen-data.mjs` 从 `class/classtable.html` 的 `NORMAL.rows`
+  与 `class/data/roster.json` 生成 `dock/src/data_gen.h`；中文一律 `L"\uXXXX"` 转义，
+  源文件保持纯 ASCII。**改了课表或名单必须重跑 + 重编**（`test-class-pages.mjs` 会比对）。
+- **没有屏幕也能看排版**：`smart_dock.exe --shot out.bmp [--settings|--mini] [--wday 1] [--at 10:30]`、
+  `random_pick.exe --shot out.bmp` —— 不建窗口，直接把卡片画成 2 倍 BMP。
+  批注层另有 `smart_dock.exe --pen-test out.bmp`：起一层**不显示**的批注层、真画两笔 + 擦一下、
+  存成图 —— 不需要屏幕也能确认「笔迹真的落在画布上」。
+- **概述页不能关**（用户要求）：概述页右上角是「收起成侧边栏」，右键也不退；
+  唯一退出口是设置页的「退出」（或那个 ×）。别「顺手」把右键改回退出。
+- **随机抽选 / 作业 = 本地优先**：先找 `JinSuper.exe`（`<exe>\..\..`、同级、`%LOCALAPPDATA%\Programs`、
+  安装表的 `InstallLocation`），找到就用 `--page=/class/xxx.html` 叫起来，由桌面版用**自带离线副本**
+  开那一页（学校没网、.php 也不跑，但作业页的 fetch 必须同源，所以不能 file://）；
+  找不到才开 exe 旁边的本地 html，最后才是网址。位图里的网址常量别再当成「第一个选择」。
+- **笔 = 全屏批注层**（`dock/src/annotation.cpp`）：分层窗口 + 色键（背景涂 `RGB(1,2,3)`，
+  画成这个色的地方就是透明的），笔画画在一张屏幕大小的内存位图里，脏矩形重绘；
+  橡皮就是「用透明色画粗笔」。希沃白板自己的批注是 EasiNote 里的模式，**没有命令行入口**，
+  外部程序唤不起来 —— 所以这层是我们画的，在任何 Windows（含希沃一体机）上都是同一个效果。
+- **迷你侧边栏**：58×272 的竖条（环形剩余分钟 / 科目 / 时间 / 抽·业·笔·设 / 展开箭头），
+  和大卡片是同一个窗口的两种排版，状态记在 `HKCU\Software\JinSuper\SmartDock\Min`。
+- **设置存哪**：优先级 / 位置在 `HKCU\Software\JinSuper\SmartDock`；
+  开机自启在 `HKCU\…\CurrentVersion\Run` 的 `JinSuperSmartDock`（只有点那个开关才写）。
+- **「仅次于全屏」怎么实现**：平时 topmost；`GetForegroundWindow()` 盖满它的显示器时
+  自动 `HWND_NOTOPMOST` 让位，退出全屏再顶回来（1 秒定时器里判断，不是钩子）。
+- **英语听力音频包**（`desktop/build/audio-pack.nsi`）：整站 47MB 里 36MB 是 mp3，
+  主安装包塞不下网盘 100MB 的单文件上限，所以音频单独一个扩展包
+  （`JinSuper-811-AudioPack-<版本>.exe`，约 28MB）。它把 mp3 放进
+  `<安装目录>\resources\site\class\data\english\` —— 离线副本就是那个目录，
+  所以学校没网也能听。用 electron-builder 自带的 makensis 编译（不用起 electron-builder）：
+  `makensis desktop/build/audio-pack.nsi`（产物落 `desktop/release/`）。
+  **重装客户端会把 `resources\site` 覆盖掉**，音频包要再装一次（这条写在下载页上）。
+- 发布：`dock/out/*.exe` → 把 `random_pick.exe` 改名成「随机抽选.exe」→ 和
+  `随机抽选.html` 一起传网盘 → 链接填进 `/download.html`。
+
+限制（故意的）：没有托盘图标（悬浮窗本来就不在任务栏；退出只在设置页）、不跟随活动显示器、
+课表/名单是编译期快照、批注层不认「掌擦」（橡皮得自己点）、不存批注内容。
 
 ---
 
@@ -672,6 +890,8 @@ cd android && ./gradlew assembleRelease     # 打正式包（签名走环境变�
   免得两个平台内容对不上还以为都好了。
 - **GitHub 推失败不影响热铁盒**（那边已经成功了），只提示。
 - 站点清单在 `rth-sites.json`。加站点就往里加一项，`domains` 是上传后要检查的域名。
+  条目可以带 `outdir`（只传那个目录，目前作业专用域名用它传 `dist-homework/`）
+  和 `shell: true`（外壳站，控制台比对时跳过）。
 - **推 GitHub 时会顺带两个仓库文件**：`dist\.github\workflows\hwk-index.yml` 与
   `dist\.github\scripts\hwk-index.mjs`（来自 `build\template\github\` 与 `build\lib\hwk-index.mjs`）。
   它们是给仓库的 CI 用的，热铁盒那边不会多出来（`prep-deploy` 的 EXCLUDE / KEEP_ROOT 见 §4.7）。
@@ -961,7 +1181,8 @@ node build/test-dom.mjs          # jsdom 真跑页面（行为不受影响）
 | `build\test-dom.mjs` | jsdom 真跑页面：切换、复制按钮、搜索、主题、加文档流程 | ~1–2min |
 | `build\test-pipeline.mjs` | 部署管线：步骤顺序与 id、开关映射、遇错停 / soft 步骤、上传文件规则（EXCLUDE、asset 覆盖）、`部署.cmd` 必须纯 ASCII、源码备份不混进管线 | ~4s |
 | `build\test-tui.mjs` | ink TUI：用假终端渲染，验菜单 / 计划开关 / 状态页 / 执行→结果 / Ctrl+C 中止 | ~8s |
-| `build\test-homework.mjs` | 作业页：811→class 改名与迁移、主页新旧两种数据、时光机多级降级（API → 生产清单 → index.json → 同源）、超时/缓存/并发、一次 5 天分页、清单生成器、控制台与 CI 的装配契约（116 项）。**期望值钉在旧 `homework.json` 那一天**：以前拿「目录里最新那天」比，加一天作业就红一次 | ~12s |
+| `build\test-homework.mjs` | 作业页：811→class 改名与迁移、主页新旧两种数据、时光机多级降级（API → 生产清单 → index.json → 同源）、超时/缓存/并发、一次 5 天分页、清单生成器、控制台与 CI 的装配契约、**留言板三端降级（F8：本机 / 云端两套都跑）**（191 项）。**期望值钉在旧 `homework.json` 那一天**：以前拿「目录里最新那天」比，加一天作业就红一次 | ~14s |
+| `build\test-class-pages.mjs` | 811 这一轮加的页面 **69 项**：名单 51 人与 `run.html` 逐字一致、`msg-api.php` 契约（动作/键/名单/节流/删除权/不碰系统命令）、作业页接线、报表口径（保留字/别名/拆行）、抽选的 crypto 与不重复、`tools.json` 两条 + 两个图标、sitemap 里两个新页面 | ~1s |
 | `console\test\` | 控制台：文章 / 归档 / 队列 / 片段预览 / 深链接 20 条 + 预览面板 3 条 + 部署作业 9 条 + **作业数据 14 条**（一天一文件、顶目录、备份、JSON 源码、重建清单） | ~6s |
 | `build\test-sync.mjs` | 跨网同步 15 条：tar.gz 往返与路径穿越、镜像清单生成/比对、收件箱上传→列出→拉取→apply（dry-run 不写仓库）、分卷读写、作业规则、四个入口脚本都有 sync；**Gitee 后端 5 条用假 fetch 测请求形状**（新文件 POST / 已存在 PUT 带 sha / del 带 sha / raw 读 / pushInbox 先 tar.gz 后 `_manifest.json`）—— 学校那条写路径只有这里覆盖得到 | ~8s |
 | `console\test\` 之二 | 控制台「跨网同步」面板 5 条：5 条路由、5 个导出、面板与导航、配置不全时不白屏 | ~1s |
@@ -1132,6 +1353,43 @@ Baiduspider / 随便什么 `*Bot` 都一样，只有浏览器 UA 才 200。所�
 在根目录跑一次 `npm install` 会把它们清掉。清掉也不要紧 —— `deploy.mjs`
 找不到会自动 `npm install deno` 补上，再按平台重新找。想彻底省心，就在
 Windows 上装个系统 Deno（`winget install DenoLand.Deno`），脚本优先用系统的。
+
+### 10.14 我们跑在 WSL 里：别用 `pkill -f`
+
+**这个项目日常是在 WSL（Linux）里干活的**，不是 Windows 侧。这条本身没坑，
+但它和下面这件东西组合起来会咬人 —— **已经咬过我两次**：
+
+```bash
+pkill -f "SdkManagerCli"      # ← 结果：把自己的 shell 杀了
+# [killed by signal: SIGTERM]
+```
+
+原因：`pkill -f` 匹配的是**整个命令行字符串**，而 agent 起的每条命令都是
+`bash -c '…… pkill -f "SdkManagerCli" ……'` —— 命令行里**字面就含这个关键字**，
+正则一匹配，自己就是第一个中标的。更糟的是被杀的是外层的 bash，
+于是**本次工具调用连结果都拿不到**（上面那行 `[killed by signal: SIGTERM]` 就是这么来的），
+看起来像「命令莫名其妙失败了」，很容易误判成别的问题。
+
+**正确做法：先列 PID，再按 PID 杀。**
+
+```bash
+# 借 grep 自己的方括号技巧：命令行里是 "[X]xx"，正则不匹配它自己
+ps -eo pid,args | grep "[S]dkManagerCli" | awk '{print $1}' | while read p; do kill "$p"; done
+```
+
+- 拆成**两步**跑更稳：先 `ps … | grep "[关键字]"` 肉眼看一遍命中的是谁，再决定杀哪个。
+- 一次性的清理尽量用 `kill <PID>`（精确），把 `pkill` / `killall` 当最后手段。
+- **不要**为了绕开这个去写 `pkill -f "^/usr/bin/java.*SdkManager"`：锚不住，
+  还是可能先匹配到自己那条命令行。判断依据是「这条命令行里有没有那个关键字」，不是位置。
+- 同理要小心的是任何「按名字筛进程」的写法，不只是 `pkill`：`killall`、`taskkill /IM`、
+  以及 `ps aux | grep xxx` 里没加方括号的裸关键字，都会把自己算进去。
+
+顺带一条 WSL 常识（排障时用得上）：磁盘空间要看**两层**。
+`df -h /` 是 WSL 虚拟磁盘**内部**的容量，和 Windows 的 C 盘不是一回事 ——
+WSL2 整个虚拟机是 C 盘上的一个 `ext4.vhdx`（形如
+`C:\Users\<用户>\AppData\Local\wsl\{GUID}\ext4.vhdx`），**它才占 C 盘**。
+所以「WSL 里还有 900G 可用」和「C 盘只剩 2G」可以同时成立，
+往 `~/` 下写大文件（SDK、缓存）短期不额外吃 C 盘，但长期会把那个 vhdx 撑大。
 
 ---
 
@@ -1316,3 +1574,502 @@ node desktop/build/upload-release.mjs --bakup-tag v1.7.1           # 传两个 R
   `desktop\release\` 构建中间物 807MB。留在原地的「有用缓存」：`~/.cache/electron` 388M
   （Electron 二进制）、`~/.npm/_cacache` 344M（npm）、`~/.cache/electron-builder` 20M（NSIS 等）。
   顺手给所有测试加了临时目录清理钩子，跑测试不再往 `/tmp` 里堆东西。
+
+---
+
+## 16. 这一轮：作业页三件套 + 作业专用域名 + 桌面 1.1.0（2026-11-06）
+
+### 16.1 交付物
+
+- 作业页 `class/homework.html`：DeepSeek 蓝色极简外观、单栏/双栏布局、一键截图（2 倍 PNG）。
+- 作业专用域名 `https://homework.jinsuper.cn/`：外壳页（iframe 主站作业页），独立站点、只发 3 个文件。
+- 桌面版 **1.1.0**：作业编辑器加「应用」按钮（写进内置站点副本 + 重建清单）。
+- 安装包：`JinSuper-811-Setup-1.1.0.exe`。
+
+### 16.2 测试
+
+- `build/test-homework.mjs`：116 → **160** 项（F1–F7：默认状态、记住偏好、URL 参数、
+  按钮切换、截图降级、皮肤对比度、布局/截图 CSS 形状）。
+- `build/test-deploy-sites.mjs`（新，30 项）：站点清单、外壳目录组装幂等、外壳页本身、四条接线、
+  `--outdir` 必须是相对路径（绝对路径会被热铁盒 CLI 直接拒）。
+- `desktop/test/hwk-apply.test.cjs`（新，6 项）：复制/清单/幂等/不删除/失败上报/打包资源。
+- `build/test-responsive.mjs`：外壳模板也纳入 viewport 检查。
+
+### 16.3 实话
+
+- **截图不是像素级拷屏**：Chromium 封了 `foreignObject` 那条路（canvas 会被污染），
+  现在是 Canvas 2D 按当前外观重画正文 —— 正文、颜色、勾选都对得上，但排版是"分享卡片"。
+- **外壳站依赖主站可达**：iframe 指向 `www.jinsuper.cn`；主站挂了，作业域名会显示浏览器错误页。
+- 本机验证用 Windows Chrome（headless）走 CDP；这台机器的无代理 Chrome 连不上 www.jinsuper.cn
+  （`ERR_HTTP2_PROTOCOL_ERROR`，WSL 里的 curl 正常、桌面版 Electron 走系统代理也能开），
+  所以"外壳 + iframe"的组合页面是用**本地副本**验的，线上那次只做了 curl 级检查。
+
+---
+
+## 17. 这一轮：留言板 + 报表 + 抽选 + 「提功能清单」（2026-11-07）
+
+### 17.1 交付物
+
+- **作业留言板**（§4.10）：`class/data/msg-api.php`（PHP 云函数 + KV）、`class/data/roster.json`、
+  作业页底部一块（选名字 → 写 → 按当天归档；金旭 + 口令可删）。
+- **作业报表** `/class/report.html`（§4.11）：各科天数 / 条数 / 每周分布 / 找科目。
+- **随机抽选** `/class/random.html`（§4.11）：`crypto` 随机、1–6 人、不重复、手画签筒 SVG。
+- 两张卡片进 `class/tools.json`（`chart` / `draw` 两个新图标在 `lib/manifest.js`）。
+- `cad.html`（**仓库根目录，不进站点**）：提功能用的清单页 —— 勾选 + 每项备注 → 生成 JSON。
+  以后提功能走它，规矩写进 `AGENTS.md` 的「提功能先走升级清单」。
+
+### 17.2 测试
+
+- `build/test-homework.mjs`：160 → **191** 项（新增 F8 / F8b / F8c：留言板标记与 CSS、
+  本机模式（.php 不是 JSON → localStorage → 删留言要口令）、云端模式（POST body 与回填））。
+  `boot()` 的 `fetchPlan` 现在也收到 `opt`，所以能断言 POST 的请求体。
+- `build/test-class-pages.mjs`（新，**69 项**）：名单一致、PHP 契约、三处接线、报表口径、
+  抽选随机源、清单与图标、sitemap。
+- `build/test-responsive.mjs`：两个新页面纳入 viewport / 移动断点 / 无 `100vw` 检查。
+- 安卓离线副本清单补了 `class/report.html` / `class/random.html` / `class/data/roster.json`
+  （0.85MB / 27 个文件），`sync-site-assets --check` 绿。
+
+### 17.3 实话
+
+- **PHP 没在本机跑过**（这台机器没有 PHP）：接口形状靠静态断言 + jsdom 两端模拟，
+  真正的 KV 行为只有热铁盒上才验证得到。**上线后先自己发一条、删一条**。
+- **GitHub Pages 上留言只在本机**：`.php` 会被当源码返回，页面按设计降级，
+  但这也意味着「同一个班在不同网址看到的留言不是一份」。
+  android/desktop 的离线副本同理（本地服务对 `.php` 一律 404）。
+- **`hwk-n261023.json` 里有个手误键 `Union: "复习"`**：作业页会把它当一科画一行，报表也会统计它。
+  数据在 `class/data/hwk/` 里，改数据不是我该擅自动的 —— 你确认后我把这个键并回「社会」或删掉。
+- 报表只统计到「条数」，不含完成率（理由见 §4.11）；想看完成率得在作业页本机看。
+- 顺手修了两处上一轮留下的过期断言：`build/test-pipeline.mjs` 的白名单没跟上
+  `hwksync` 管线与它的 `from/out/force/noShot/noDeploy` 开关（`npm run check` 因此变红）；
+  Android 离线副本（`android/app/src/main/assets/site|hwk-ui`）重新 `sync-site-assets.mjs` 同步。
+
+---
+
+## 18. 这一轮：智慧悬浮窗 + 随机抽选 + 下载页 + 桌面 1.2.0（2026-11-07）
+
+### 18.1 交付物
+
+- **`dock/`**（C++，静态编译）：`smart_dock.exe`（当前课 / 下节课 / 北京时间 / 三个按钮 /
+  开机自启 / 显示优先级）、`random_pick.exe`、`随机抽选.html`（生成物）。
+  源码 + `build.cmd` + `gen-data.mjs` + `gen-html.mjs` + 两个图标（`.svg` → `.ico`）。
+- **`/class/pick.html`**：随机抽选的网页版（单文件、名单内嵌，双击也能用）。
+- **`/download.html`**：下载页 —— Windows 安装版（123 云盘）、免安装三件（123 云盘 + 蓝奏云盘
+  密码 1234）、网页版入口；811 工具箱页脚加了「下载客户端」。
+- **桌面版 1.2.0**：把两个 exe 打进 `resources/bin/`，安装时多一条
+  「智慧悬浮窗」快捷方式（桌面 + 开始菜单）。
+- `site.json` 的 `extraUrls` 加了下载页与网页版（否则它们不进 sitemap）。
+
+### 18.2 桌面 1.2.0 安装包（这一版的坑值得记一笔）
+
+安装包已经打出来了（`JinSuper-811-Setup-1.2.0.exe`，126,559,717 B，含
+`resources\bin\smart_dock.exe` + 「智慧悬浮窗」快捷方式）。但它在**这台机器上**连着失败 6 次：
+
+```
+Internal compiler error #12345: error creating mmap the size of 114014706 / 142385515
+```
+
+- 不是脚本 / NSIS 模板的问题：`compression` 改过、`nsis.useZip` 试过、`--prepackaged` 试过、
+  用本地 `electronDist` 绕开 electron 下载也试过，**全都倒在最后一个 exe 组装**那步。
+- 真因是**系统提交内存（commit）不够**：21GB 虚拟内存已用 18.5GB、只剩约 2.4GB，
+  NSIS（32 位）映射那块 110–142MB 的成品数据失败。把占内存的程序关掉
+  （free physical 2.1GB → 5.5GB、free virtual 2.4GB → 4.2GB）之后，同一条命令**一次通过**。
+- 顺带记两条环境坑：① Windows 侧 `npm ci` 偶发 `ENOTEMPTY`（Defender 锁文件）会留下
+  **残缺的 node_modules**（`ajv/dist/vocabularies/validation/pattern.js`、
+  `app-builder-lib/templates/nsis/*` 都缺过）—— 报错是莫名其妙找模块，重装对应包即可；
+  ② `electron-builder` 打包时会去 GitHub 下 electron zip，网络抽风就 `fetch failed`，
+  可以手动下 `electron-v44.7.2-win32-x64.zip` 解压后 `--config.electronDist=<目录>` 指过去。
+
+### 18.3 测试
+
+- `build/test-class-pages.mjs`：69 → **98** 项。新增第 8 节：`data_gen.h` 与
+  roster / classtable 逐项比对、`build.cmd` 纯 ASCII + CRLF + 静态链接参数、
+  两个 `.ico` 与 `.rc`、网页版名单内嵌且不 fetch、下载页两个链接与 `rel=noopener`、
+  sitemap 两条、`.gitignore` 排除 `dock/out`。
+- `desktop/test/installer.test.cjs`：6 → 7 条（新增「智慧悬浮窗快捷方式指向
+  `resources\bin\smart_dock.exe`，桌面 / 开始菜单各一条」）。
+
+### 18.4 实话
+
+- **没有在这台机器上真点过窗口**：用 `--shot` 把两种卡片、上课中 / 周末两种状态画成图看排版，
+  再跑了一次「启动 2 秒确认没崩」。**真机交互（拖动、置顶让位、开机自启）要你自己点一遍**。
+- 安装包**没有在这台机器上装一遍**（装完会多一条快捷方式、还会往 `%LOCALAPPDATA%` 写东西）：
+  只验到「打出来 + `resources\bin` 里两个 exe 都在 + NSIS 脚本里两条快捷方式都在（有测试钉住）」。
+- **两个 exe 是 x64 + Windows 10/11 起**：`SetProcessDpiAwarenessContext` 用的是动态取址，
+  老系统会退回系统 DPI（不炸，但不锐）。
+- 悬浮窗的课表是**编译期快照**，改了 `classtable.html` 必须重编译，不会自动跟。
+- 安装包里那条第三条快捷方式指向 `resources\bin\smart_dock.exe`；
+  如果你把安装目录挪走，快捷方式就失效（NSIS 的常规行为，不是这一版特有的问题）。
+
+---
+
+## 19. 这一轮：听力音频拆成扩展包 + 桌面报表/时光机的离线行为（2026-11-07 晚）
+
+### 19.1 干了什么
+
+- **主安装包瘦身**：`extraResources` 的站点副本排除 `class/data/english/**`（36MB mp3，
+  压缩比 ~1:1，正是它把安装包顶过 100MB）。1.2.1 = **约 90MB**，落在网盘免费额度内。
+- **音频单独成包**：`desktop/build/audio-pack.nsi` → `JinSuper-811-AudioPack-1.0.0.exe`
+  （约 28MB）。它自己在卸装表里找「811 套装」的 `InstallLocation`，把 mp3 放进
+  `<安装目录>\resources\site\class\data\english\`，并写一条独立的卸载项。
+- 下载页多了「英语听力音频包」一张卡（123 云盘 / 蓝奏云 + 密码），安装版卡片标 1.2.1 / 约 90MB。
+- 测试：`installer.test.cjs` 6 → **8 条**（audio 被排除、audio-pack.nsi 带 BOM 且目标路径对）。
+
+### 19.2 桌面版的报表 / 时光机，离线时读哪里（用户问的）
+
+- **作业报表** `/class/report.html`：纯同源 `fetch('./data/hwk/index.json')` + 每份
+  `hwk-*.json`。离线副本里有整个 `class/data/hwk/`，所以**完全走本地、零网络**。
+- **时光机**：来源顺序是 GitHub API（超时 3s）→ CDN 生产清单 → CDN index.json →
+  **同源生产清单 `./data/index-produce.json`** → **同源 `./data/hwk/index.json`**。
+  桌面版离线时前三个都会失败/超时（各 3 秒），最后落到**本地那份** ——
+  功能是通的，但**开窗会先等几秒**。想让它秒开，得把「先本地后网络」做成一个开关
+  （会动到 `test-homework.mjs` 里「先 GitHub API」的断言），这一轮没动。
+
+### 19.3 实话
+
+- 音频包**装完不会自动通知客户端**：它只是把文件放进目录，页面下次打开就能读到。
+  卸载时会把整个 `class/data/english` 删掉（那是它自己的东西）。
+- 音频包也跟着 `resources\site` 走，**重装客户端会丢**，要再装一次。
+- 两个包都没在这台机器上真装过（只验到编译成功 + 产物在 + 路径/注册表项在脚本里）。
+
+---
+
+## 20. 这一轮：金旭的号（登录 + 跨设备同步）+ 悬浮窗 1.1.0（笔 / 迷你条 / 本地优先）（2026-11-07 深夜）
+
+用户一口气提了五件事，这一轮全部落地：
+
+| 要的 | 落在哪 |
+|:--|:--|
+| 网页版加「金旭的号」：token 登录、左上角头像、跨设备同步 | `class/data/account-api.php` + `lib/account.js/.css`，四张 811 页面引入 |
+| 悬浮窗的「随机抽选 / 作业」为什么开网页？学校连不上 | `dock/src/smart_dock.cpp` 的 `OpenPage()`：本地优先；桌面版加了 `--page=` |
+| 悬浮窗概述页不允许关闭，只有设置里能关 | 概述页右上角改成「收起」，右键/ESC 都不退，退出只在设置页 |
+| 支持小侧边栏（像截图那种竖条） | 悬浮窗的迷你模式（58×272），`--shot --mini` 可出图 |
+| 加一支笔，按一下就打开希沃一体机的批注 | `dock/src/annotation.cpp`：自带全屏批注层（希沃的批注没有命令行入口） |
+
+### 20.1 「金旭的号」怎么工作
+
+- **只有金旭一个号**：`ACCOUNT = '金旭'`、`ADMIN_TOKEN = '114514'`（和留言板删留言同一个口令），
+  **服务端校验**，前端 JS / CSS 里一个字都没有 —— `build/test-account.mjs` 会盯着这条
+  （写注释里也不行，这轮就抓到过一次自己写进注释的 token）。
+- 动作就四个：`ping` / `login`（第一次登录 = 注册）/ `load` / `save`。KV 库 `hw_acc`，
+  键 `a-<md5 前 10 位>`，值里**不存 token**；一份状态上限 60000 字节，写入 3 秒节流。
+- 同步口径写死在客户端：`{v:1, done:{'2026-11-07':['a1b2c3', …]}, prefs:{'hw.skin':'deepseek'}, at}`。
+  打勾键本来就是 `hw:<日期>:<条目哈希>`，上云时按日期收起来，比一条一条小一个量级；
+  `MAX_IDS = 400`（云端最多留 400 天），离 65535 的值上限很远。
+- **只增不减**：两边取并集，「取消打勾」不会传到别的设备 —— 面板上写了这句，
+  想改就得先想清楚「谁删的、什么时候删的」，别顺手加个 union 完事。
+- 落点：作业页 `.head-top` 最前、811 工具箱标题栏（红绿灯后）、报表/抽选的「回 811 工具箱」前，
+  都没有就贴视口左上角；面板用 `position:fixed` 读 chip 的位置摆，绕开父元素的 `overflow:hidden`。
+- 降级：探不到接口（GitHub Pages 把 .php 当源码、桌面/安卓离线副本 404、断网）就只写一行
+  「这台设备连不上账号服务」，本地打勾照旧 —— 和留言板同一套思路，不弹错误框。
+
+### 20.2 悬浮窗 1.1.0
+
+- **本地优先**：`FindAppExe()` 依次找 `<exe>\..\..\JinSuper.exe`（安装布局）、同级、
+  `%LOCALAPPDATA%\Programs\JinSuper\JinSuper.exe`、HKCU/HKLM 卸装表的 `InstallLocation`
+  （中文名不算数，只认「目录里真有 JinSuper.exe」的那条）；找到就 `JinSuper.exe --page=/class/xxx.html`。
+  桌面版新增 `--page=<站内路径>`（`desktop/src/modes.js` 的 `pageFromArgv`）：
+  启动时用它当起始页，第二个实例带着它就把现有窗口导过去。
+  为什么不能直接 file://：作业页要同源 `fetch` 作业清单，`file://` 下会被 CORS 拦掉。
+- **概述页不能关**：右上角「×」→「收起成侧边栏」；右键在概述页不再退出，在设置页 = 返回概述；
+  ESC 同理。退出口只剩设置页的「退出」/那个 ×。
+- **迷你侧边栏**：环形（还剩多少分钟，`Arc` + `AD_CLOCKWISE` 画）+ 科目 + 时间 + 四个方按钮（抽/业/笔/设）
+  + 展开箭头；`Min` 记在注册表，收起时右边缘不动。
+- **笔**：全屏分层窗口（`WS_EX_LAYERED` + `LWA_COLORKEY`，色键 `RGB(1,2,3)`），
+  笔画进一张屏幕大小的内存位图，只重绘脏矩形；橡皮 = 用色键画粗笔；工具栏「清空 / 橡皮 / 关闭」，
+  右键 / ESC 退出。**希沃的批注**是 EasiNote 里的模式，没有命令行入口、外部唤不起来，
+  所以这层是我们自己的 —— 好处是任何机器（含希沃一体机）都一样能用，不依赖它装没装白板。
+
+### 20.3 测试
+
+- 新增 `build/test-account.mjs`（**47 条**）：PHP 契约（白名单 / token 只在服务端 / 体积上限 /
+  节流）、四张页面都引了 `lib/account.*`、**前端文件里不许出现 token**、
+  用 jsdom 真跑一遍 `lib/account.js`：已登录时并集合并且回写、未登录不打请求、token 错有提示、
+  fetch 全挂时降级不崩。
+- `desktop/test/modes.test.cjs` 6 → **9 条**：`--page=` 只认站内路径（`..` / 带参数 / 空都回 null）、
+  `main.js` 真的用了它。
+- 悬浮窗没法单测，所以给了两条自检：`--shot --mini`（排版）与 `--pen-test`（批注层真能画）。
+
+### 20.4 上线时踩到的两个真问题（都写进测试了）
+
+1. **热铁盒会给请求再转义一层引号**（等于 magic_quotes）。客户端把状态序列化成**字符串**
+   塞进 `data` 字段，服务端收到的是 `{\"v\":1,…}`，`json_decode` 永远失败
+   （错误信息是「data 解析不了」，看着像客户端发错了，其实是平台转义）。
+   现在规定 **`data` 只收对象**（服务端自己 `json_encode`，跟平台转义无关）——
+   `build/test-account.mjs` 里有一条钉住「前端发的是对象不是字符串」。
+2. **PHP 的 `{}` 与 `[]`**：`json_decode(…, true)` 把 `{}` 变成空数组，再 encode 就成了 `[]`，
+   于是 `{"done":{}}` 往返一次变 `{"done":[]}`。现在两处都治了：存之前把 `done`/`prefs`
+   的空数组换成 `stdClass`；回包时 `data` 那一截直接拼存着的 JSON 原文，不再 decode→encode。
+
+顺带：改这个 PHP 时把 `auth()` 留了两份，线上直接 **500**（PHP 不允许重复声明函数）。
+这台机器没有 php 二进制、跑不了 `php -l`，所以测试里加了两条静态检查：
+**没有重复的函数声明** + **花括号配平**（先抹掉字符串字面量再数）。
+
+### 20.5 实话
+
+- **希沃的批注唤不起来**：它的批注是 EasiNote 内部模式，没有公开命令行参数。这轮给的是
+  自己画的一层（能写、能擦、能清空），不是点开希沃白板那个批注。真要那个，得在希沃里点。
+- 批注层**不认掌擦**（橡皮要自己点），也不保存内容，关掉就没了。
+- 登录态里的 token 是明文存在 `localStorage`（这台机器上的东西都能看到它）——
+  和「口令 114514 不藏」是同一个取舍；换设备在新设备上登一次即可。
+- 两个安装包 / 两个 exe 都只验到「编译成功 + 自检图 + 打包内容对」，**没在这台机器上真装过**。
+
+## 21. 悬浮窗 2.0：排队 / 时间语义 / 托盘（只有意见稿）
+
+> 这一轮**没改代码**。设计、原型、代价、待拍板的点全在仓库根目录的 `意见书.html`
+> （单文件、无外链，双击就能看；和 `cad.html` 一样不进站点）。这一节只记查到的事实
+> 和为什么这么定，免得下次从头问一遍。
+
+### 21.1 叮铃开饭系统（昆阳三中）的接口
+
+- 地址 `http://10.132.14.62:2026/`，是**本地测试部署**（`Server: Apache/2.4.39 + PHP 7.3.4`，
+  `version 1.5`）。学校那台机器能不能访问它，要现场确认（同网段、别被防火墙挡）。
+- `GET /api/classes` → 全校 38 个班：`id / name / floor / account / password / status / queueOrder / isTop`
+- `GET /api/batch-schedule/lunch` 与 `/dinner` → `batch1Time / batch2Time` + 每层的分组
+- `GET /api/settings` → `schoolName / title / version / eventSeq / serverTime`
+- `GET /api/announcement` → 公告；`GET /api/events?since=N` → 页面用的 1.5 秒事件轮询
+- 状态四色：`white` 未排队 / `orange` 排队中（`queueOrder` 是队号）/ `green` 已叫号（可以去食堂）/
+  `red` 已进入食堂；`isTop` = 队首（界面加红框）。公告原文：「叫号（变绿）才能去食堂排队」
+- **811 = 八11班**（`id 24`、三楼、账号 `cls36`）：午饭三楼第 2 批 11:47，晚饭三楼第 1 批 17:00。
+  批次每月会换，所以窗口时间要从 `batch-schedule` 现算，不能写死
+- ⚠️ 这个接口把 38 个班的 `account` / `password` **明文**返回，而且口令是同一个弱口令 ——
+  同一局域网里谁都能拿到全校班级账号。意见书里建议学校删字段 / 换口令 / 管理端加来源限制。
+  我们自己落盘时必须删掉这两个字段（见 21.5）
+
+### 21.2 显示规则覆盖在课表之上，不改 data_gen.h
+
+课表把中午 11:45–12:40 记成一整块「午间 · 休息」，傍晚 17:00–17:45 是一块「晚间 · 休息」，
+18:00 之后才是「晚自习一/二/三」。用户要的 12:20 / 17:25 是块内的切口，所以做成**显示层**：
+
+| 时段 | 显示 | 响铃 |
+|:--|:--|:--|
+| 11:45–12:20 | 午休 | — |
+| 12:20–12:40 | 午自修 | 12:20 一次 |
+| 12:40–13:20 | 照课表（社会 / 英语 …） | — |
+| 17:00–17:25 | 晚饭 | — |
+| 17:25–17:45 | 晚自修 | 17:25 一次 |
+| 17:45–18:00 | 晚读（`kind=2` 只显示短标签） | — |
+
+**别去改 `classtable.html`**：`gen-data.mjs` 从它生成 `data_gen.h`，网页也在读它，改一处三处歪。
+
+### 21.3 三条设计约束（用户明确要求，别改回去）
+
+1. **默认顶栏**：贴屏幕上沿一条，占左上角一小段（高约 36–44px、宽约屏宽 1/3–1/2，**按屏幕分辨率现算，别照抄示意图**）；
+   两侧工具条区 / 底部任务栏 / 右半边不碰。老师会因为「挡课件」把它关掉（2026-11-10 已发生一次），
+   所以默认优先级也要从「置顶」改成「**次于全屏**」，全屏课件自动让位。
+2. **改位置先问一次**：第一次运行、第一次切形态时弹一条细确认条（「放这里可以吗」），
+   记住后不再问；「恢复默认位置」放设置页。
+3. 开机自启默认**顶栏**（Run 项带 `--top`）。
+4. 排队要在**顶栏 / 侧栏 / 概述卡三处**都显示（用户要求）。侧栏那条 16px 药丸在分隔线下面，高度 272 → 288。
+5. 概述页不能关；设置页也不许关 —— 只留「最小化到托盘」，真退出在托盘右键（托盘里只响叫号）。
+   ⚠️ 托盘和「模拟模式 / `dinner\` 快照」这两件**不进对外文档**（意见书、投标书都不写），
+   但需求本身还在，别顺手删掉。
+
+### 21.4 升级包：可以，但还没做
+
+整包 98MB（装完 332MB），其中 Electron 主体 245.9MB、站点副本 9.8MB / 740 文件、
+`app.asar` 160KB、悬浮窗 331KB。这次真正变的只有悬浮窗，所以：
+
+- **组件补丁包**（推荐主线）：覆盖式 NSIS，读注册表里的安装位置 + 比对版本，只换变了的文件，
+  2MB 上下。**额外好处**：不像整包那样整体覆盖 `resources\site`，听力音频不用重装
+- **Electron blockmap 差量**：`electron-updater` + `latest.yml`，1–10MB，要一个静态更新地址，
+  学校网络不一定通、没签名会被 SmartScreen 提醒
+- **只换悬浮窗**：331KB 的 exe 打个 zip，0.15MB
+
+### 21.5 模拟模式与快照（未实施，且**不写进对外文档**）
+
+「模拟」开着 = 只读本地快照回放；关着 = 连真机，并把每次变化落盘到
+`%APPDATA%\jinsuper-desktop\dinner\`（和作业那份 `hwk\` 同级）。
+
+- **不能放站点目录**（`class/data/dinner`）：`部署.cmd full` 会把整个站点目录传上公网，
+  38 个班的排队快照就成了公开文件
+- 每接口每天一个 json，内容去重、5 分钟一条、留 30 天；落盘前删 `account` / `password`
+- 只读 GET，20 秒一次（饭点前后 2 小时之外 5 分钟一次）
+
+### 21.6 给老师的投标书
+
+**两个版本**：网页 `投标书.html`（仓库根目录，和 `意见书.html` 同一套视觉、单文件、可打印；**12 节 + 附**，含一体机示意图、一天的时间线、四件事对照表、一页速查）+ 桌面 `投标书.docx`（简版，3 页）。
+docx 由 **`build/make-bid-docx.py`** 生成（python3 + python-docx，`python3 build/make-bid-docx.py [输出路径]`），要改就改脚本重跑，别手改 docx。
+口径：**完全介绍 SmartDock 的用法**（老师还不知道这是什么东西），
+删掉托盘、数据收集、明文口令这些内部细节；用词不用术语（不写 Electron / NSIS / token）。
+结构：一句话 → 长什么样 / 待哪儿（顶栏·侧栏·概述卡）→ 能看到什么 → 四个按钮 → 三步用法 →
+为什么不会挡课件 → 不会动学校的东西（站点所有页面原样保留）→ 需要老师点头的三件事 → 交付与维护 → 常见问题。
+
+### 21.7 第一批已落地（1.2.0-rc）
+
+`dock/src` 里已经写了：顶栏（默认，左上/右上，尺寸按屏宽算，`--top` 自检）、
+侧栏改图标 + 16px 排队药丸（高 288）、概述卡缩字号防溢出 + 饭点排队带、午休/午自修/晚饭/晚自修
+显示覆盖 + 12:20/17:25 各响一次（内存合成 WAV，注册表按日期去重）、排队客户端（WinHTTP，只读，
+20 秒一次，`src/queue.cpp`）、首次运行「放这里可以吗」（记住 / 换个角）。
+自检：`--shot out.bmp --top --queue`、`--mini`、`--at 12:25 --wday 1`、`--at 17:50 --wday 1`、`--ask`。
+**还没做**：托盘（设置里那个「退出」仍在）、安装包、"收成 6px 细条"（顶栏右端那个「—」现在只是收成侧栏）。
+
+## 22. 这一轮：站点页脚组件化 + 用户协议页（2026-11-14）
+
+### 22.1 交付物
+
+- **页脚模板** `build/template/footer.html`：四栏站点导航 + 版权行，就是个能直接打开的预览页；
+  真正被取走的是 `@footer:start` / `@footer:end` 之间那块。
+- **页脚样式** `jinsuper.rth1.xyz/lib/footer.css`：不写死颜色，靠 token 桥接
+  （`--ink` / `--ink-soft|--dim` / `--line` / `--line-soft` / `--foot-text` / `--sans`），
+  纸感、DeepSeek 蓝、明暗都自动跟随；带 767 / 420 断点、`prefers-reduced-motion`、打印样式。
+- **组装器** `build/gen-footer.mjs` + `build/lib/footer.mjs`（唯一实现）：
+  写进页面那对标记之间；内容没变不写盘；`--check` 给 `npm run check` 用。
+- **装机清单** `build/footer-pages.json`：`pages`（手写页面）/ `generated`（构建生成物）/ `skip`（不装 + 原因）。
+  站点里新出现一个 html 三边都没登记 → `--check` 报错，逼着做一次「装 / 不装」的决定。
+- **接入组装**：`build/prep-deploy.mjs` 在镜像进 `dist/` **之前**先跑一次 gen-footer；
+  `build/build.mjs` 写 `p/index.html` / `p/docs.html` 时直接注入同一份。
+- **用户协议** `jinsuper.rth1.xyz/docs/terms.html`：DeepSeek 蓝极简（和作业页 deepseek 皮肤同一套 token）。
+- `site.json` 的 `extraUrls` 加了 `/docs/terms.html`；页脚版权行链到它。
+
+### 22.2 为什么写进源码，而不是只写 `dist/`
+
+桌面版（`extraResources` 拷 `jinsuper.rth1.xyz/`）和安卓离线副本（`android/tools/sync-site-assets.mjs`
+从站点源码拷）都**直接读源码**，本地预览服务也是服务源码。只写 dist 的话，这三处都没有页脚。
+写源码 = 三端一致，代价是「页脚是生成物」这条规矩要写进 AGENTS.md。
+
+### 22.3 装与不装
+
+- **装（20 个手写页 + 2 个生成物）**：首页 / 404 / 下载 / 811 六个正文页 / 工具站 / Skills 的 5 个工具与
+  3 个 idea 页 / `docs/info` / `p/index.html` / `p/docs.html` / 协议页。
+- **不装（都在 `footer-pages.json` 的 skip 里写了原因）**：
+  `class/function.html`（全屏 Plot 应用）、`Skills/tools/htmlview.html`（全屏编辑器）——
+  两者 `body{overflow:hidden}`，塞进去会被裁掉；
+  `class/pick.html`（单文件网页版：要能从 `file://` 离线打开，`test-class-pages` 钉着「全文不许出现外站链接」）；
+  `old/`、`web/`、`p/archive/`、`p/post/`（文章外壳自带博客页脚）、碎片页与空文件。
+
+### 22.4 以后要改页脚
+
+改 `build/template/footer.html`（或 `lib/footer.css`）→ 跑 `node build/gen-footer.mjs`
+（组装时 `prep-deploy` 也会自动跑）→ 所有页面里那一段一起更新。**别去改页面里生成出来的那份。**
+`npm run check` 里的 `gen-footer --check` 会在「改了模板忘了跑」时直接失败。
+
+### 22.5 协议页的几个设计决定
+
+- 820px 正文列（和作业页 `.page` 同宽）；标题用无衬线大字，前言用衬线（像一段「引用」）。
+- 右侧一条**条款轨**：按 `<section data-clause>` 生成 9 枚刻度 + 当前条款高亮，呼应作业页那条自绘滚动条；
+  ≤1023px 收起。顶部 2px 阅读进度。
+- 「条款速查」是**静态 HTML**（无 JS 也能跳），轨、进度、当前条款由脚本按 DOM 生成 —— 加一节只需加一个 `<section>`。
+- 打印：隐藏顶栏 / 条款轨 / 速查，白底黑字，`mailto:` 链接把地址打出来。
+
+### 22.6 测试与踩到的东西
+
+- 新增 `build/test-footer.mjs`（11 项，已登记进 `npm run check`）：模板只有一对标记、四栏 / 版权 / 协议链接、
+  坏链已修、样式表不写死颜色、装机清单全覆盖、每页与模板逐字一致、样式引用带内容哈希、幂等。
+- `test-responsive.mjs`：把 `docs/terms.html` 纳入断言；**外链检查改成只看「会发起请求的标签」**
+  （script/link/img/iframe/source/video/audio + CSS `url()`），`<a href>` 这一类导航链接不再误报。
+- `verify.mjs`：本地资源解析支持站内绝对路径 `/lib/…`（以前只按 `p/` 解析），并剥掉 `?v=`。
+- 安卓离线副本会因此「过期」：改完站点要跑一次 `node android/tools/sync-site-assets.mjs`。
+- 线上那份页脚的 `https://jinsuper{$rthSuffix}` 是没渲染的占位符（坏链），导入时改成了 `https://jinsuper.cn`。
+
+### 22.7 页脚是怎么从线上拉回来的（备查）
+
+热铁盒 CLI 没有下载命令，但它部署时用的那个后端接口会**连同文本文件正文**一起返回：
+`GET https://api-overseas.retiehe.com/backend/host/site/content?domain=<站>&username=<用户>`
+（`Authorization: Bearer $RTH_API_KEY`，用户名先问 `/api-key-v2/verification`）。
+`deno` 起个脚本读 `.env` 就能把线上文件全取回来 —— 只读，别在这条路上写。
+当时线上 `jinsuper.cn` 比本地多三个文件：`class/mega-footer.css`、`class/homework-ui.css`、`class/homework-ui.js`；
+页脚只出现在线上 `class/homework.html` 里（本地那份没有）。
+
+### 22.8 还没做的
+
+- 线上 `homework.html` 的 `homework-ui.css/js`（顶部导航 + 菜单）**没有**合进本地，属于另一件事。
+- `class/index.html` 窗口里那条 `.foot` 小导航（百宝箱首页 / 工具站 / 文档站 / 下载客户端）和站点页脚并存，
+  没删：它属于窗口内部的设计，删不删等用户定。
+
+
+## 23. 这一轮：悬浮窗 2.0（四形态 / 改大小 / 画笔三模式 / 演示模式）+ 作业编辑器 DeepSeek 风（2026-11-16）
+
+### 23.1 悬浮窗 2.0：`dock/src`（产物 `smart_dock.exe` 2.0.0）
+
+- **四种形态**（设置里四选一，托盘右键也能切，注册表 `Lay`）：
+  0 顶栏（默认）/ 1 侧栏 58×288 / 2 概述卡 / 3 左上角小球（只显示一圈进度）。
+  顶栏右端「—」→ 小球，小球点一下 → 顶栏；侧栏箭头 → 概述卡。
+  **原来的「6px 细条」不做了**：用户这轮要的是小球（`HIT_BALL` 取代 `HIT_STRIP`）。
+- **改大小**：概述卡拖右下角、侧栏 / 顶栏拖右边缘（`HIT_GRIP` + 手动拖拽循环，不走非客户区）。
+  实现只有一处：`ui::SetUiScale()` 把比例乘进 `Dp()`（字体缓存跟着重建），
+  所以排版、字号、圆角一起缩；70%–180%，注册表 `Size` / 顶栏 `TopPct`。
+  自检：`--shot x.bmp --size 70|120|180`。
+- **顶栏圆形进度**：和侧栏同一套 `DrawRing()`（28–30px，中间是分钟数），
+  取代原来那行「剩余 N min」；**课间也倒计时**：`NowInfo` 新增 `onBreak / breakRemainMin / breakFrac`，
+  由「上一节的 end → 下一节的 start」算，超过 90 分钟不算课间（那是午饭 / 放学那种整块休息）。
+  概述卡同步显示「距上课 N min」。
+- **画笔三模式**（注册表 `Pen`，默认 2）：0 关闭 / 1 屏幕笔 / 2 SeewoPen 五指捏合。
+  五指捏合 = `pen.cpp` 的 `InjectTouchInput` 注入五点（张开→收拢→抬起，约 140ms，点在光标那台显示器的
+  工作区中心，避免点到自己）；注入失败自动退回屏幕笔。`--pinch-test out.txt` 只探测能不能注入，
+  **不真的捏**（怕影响老师正在用的窗口）。
+- **演示模式** `--demo`：`seewo.cpp` 只读扫 HKCU/HKLM 里带 seewo / easinote / 希沃 / 视睿 的键
+  （含 Classes / App Paths / 三份卸载表 / Services），导到
+  `%APPDATA%\jinsuper-desktop\hwk\seewo_application_reg\`（index.txt + 每个键一份可读 txt）。
+  30394 那台机器上就是用户要的 `C:\Users\30394\AppData\Roaming\…`。开发机上实测扫到 5 处
+  （Seewo / ProjectionBoardTool / easinote 类 / iseewo.plugin）。
+- 设置页重排：形态 4 格 + 画笔 3 格 + 优先级 3 格 + 两行说明 + 返回 / 最小化到托盘（高 312）。
+  设置页的「×」只回概述 —— 概述和设置都不许关（用户要求），真退出在托盘右键。
+- **编出来是能编的**：这台 WSL 里通过 `cmd.exe` 调 Windows 的 MinGW 跑 `dock\build.cmd`
+  （脚本自己拷到 `%TEMP%` 再编），编译通过；所有界面截图都是 `--shot` 出的 2 倍图。
+
+### 23.2 作业编辑器（`desktop/src/ui/hwk`）：DeepSeek 风 + 不显示同步状态
+
+- `hwk.css` 整份重写：token 抄作业页 `data-hw-skin="deepseek"` 那套（暗色版），
+  平（去纸边、去投影）、净（留白、细线、字距收紧）、蓝（`--accent:#4D6BFE`，文字用 `--accent-text:#8AA2FF`）。
+  桌面版整套界面固定暗色，所以这边是「DeepSeek 暗」而不是作业页默认的亮色。
+- **不显示是否已经同步**（用户要求）：右栏去掉「· 待同步」和 dirty 高亮，
+  计数只留「N 天」；保存提示只写「已保存到本地」；队列按钮改成「重试上传队列」；
+  同步成功只写「已提交到云端收件箱（N 个文件）」。内部 `state.dirty` 还在用（保存 / 应用流程），只是不显示。
+- 安卓那份编辑器界面是生成物：改了这里要跑 `node android/tools/sync-site-assets.mjs`。
+- 这一轮的界面截图（2 倍图）在 `docs/dock-2.0/`：四种形态 + 设置页 + 编辑器。
+
+### 23.3 还没做的 / 要现场验的
+
+- 五指捏合到底唤不唤得动希沃的笔：开发机不是希沃，只验到「能注入五点触摸」。
+  真机不行的话，拿 `--demo` 导出的注册表条目找它的组件 / 手势入口。
+- 组件补丁包（只换悬浮窗）还没做，方案见 §21.4。
+- **桌面版安装包已经重打了**：`JinSuper-811-Setup-1.4.0.exe`（`desktop` 版本 1.3.0 → 1.4.0，
+  带新的 `resources\bin\smart_dock.exe` 2.0.0 + 新的作业编辑器 + `sync-config.json`）。
+  98,156,626 字节（93.6 MiB）——**在用户要求的 100MB 以内**。构建细节见下。
+
+### 23.4 安装包是怎么在这台机器上打出来的（备查）
+
+仓库在 WSL，Windows 那边只挂了只读盘，所以：把 `desktop` / `jinsuper.rth1.xyz` / `dock\out` /
+`build\lib` / `sync\lib` / `.env` / `sync.json` robocopy 到 `%TEMP%\js811`，在 Windows 上
+`npm install` + `electron-builder --win nsis --x64`，产物再拷回 F 盘。
+
+踩到的两个坑：
+
+- **`make-sync-config` 缺 `sync.json` 就不带令牌**（会打印「还没配好同步」但不失败）——
+  这次得把仓库根的 `sync.json` 也拷过去，才会写出 `desktop/build/sync-config.json`。
+- **electron-builder 会去 GitHub 拉 Electron 和 SHASUMS，卡在 `packaging` 十几分钟**：
+  这台机器上 `%LOCALAPPDATA%\electron\Cache` 里明明有 `electron-v44.7.2-win32-x64.zip`，
+  它却反复新建 `electron-download-*` 临时目录（`SHASUMS256.txt` 是 0 字节）。
+  解法：把那个 zip 解到 `desktop/node_modules/electron/dist`（再写 `path.txt` = `electron.exe`），
+  然后 `electron-builder ... -c.electronDist=node_modules/electron/dist` —— 直接「using custom
+  unpacked Electron distribution」，不再联网。
+
+---
+
+## 24. 这一轮：常用内容预设重构 + 桌面 1.7.1（2026-12-08）
+
+### 24.1 修了什么
+
+- **名师面对面 / 精彩练习都显示作业本**：`TEMPLATES` 初始化时只按 `kind` 建 `blankState`，
+  没把模板自己的 `book` 带进去。现在 `blankState(kind, book)` / `stateFromPreset` 都保留书名，
+  并加了 `hwk-editor.test.cjs` 回归。
+- **解析放宽**：不再要求「书名 + 卷次 + P + 页码」严格相邻。先摘括号备注，再分别解析
+  卷次 / 页码 / 小题；`P` 可省、`-P` 可有、`P12 - P14`、`（八上）/（九上）` 在书名后或行尾都认，
+  作业本也支持小题。输出仍是规整的一行（宽进严出）。
+- **预设字段**：科目 `语文…地理/自定义/无`（只作标签）、卷次 `①/②/A/B/自定义/无`、
+  每个模板的「允许括号备注」勾选 + 输入、作业本小题。
+- **自定义 `%字母` 填空**：模板里 `%p` / `%e` 会在弹窗生成 `p=[] / e=[]`，没填完不能插入；
+  填入后替换成实际值（例：`作业本P%p - P%e` → `作业本P12 - P14`）。
+
+### 24.2 1.7.1 安装包（Security Update）
+
+- `JinSuper-811-Setup-1.7.1.exe`，**100,379,283 字节（95.7 MiB）**，
+  SHA256 `cb0f9bde74bd9be191e5479f8427baaa1e241aa15f448d2b303deac369059f88`；
+  这一版额外修了「行首列表编号」：`1.作业本` / `1.  作业本` / `（1）作业本` 都能剥掉编号再解析，
+  不是已知内容的 `1. 数学卷子两张` 仍原样保留。
+- 位置：`F:\@AI\Productions\`、`C:\Users\30394\Desktop\`、`desktop\release\`。
+- 包内 `resources\site` 已是新的 `random.html/random-stage.*`、`homework.html?v=3`、`hwk-markup.js`；
+  `resources\bin` 里是新的 `smart_dock.exe`（`b99b13ef…`）与 `random_pick.exe`（`2d22c67a…`）；
+  `app.asar` 里的编辑器 `hwk.js/format.js/presets.js` 与仓库逐字一致。
+- 构建仍走 §23.4 的 F 盘 staging + `-c.electronDist=node_modules/electron/dist`；
+  7za 用 `F:\@temp\7za-wrap\wrap.exe`（`-mmt=1 -ms=off`）绕开内存失败。

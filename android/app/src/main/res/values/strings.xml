@@ -11,10 +11,12 @@
 <resources>
     <string name="app_name">811 套装</string>
 
-    <!-- 两个桌面图标的名字（activity-alias 的 label） -->
-    <string name="alias_view">811 看作业</string>
-    <string name="alias_edit">811 录作业</string>
-    <string name="alias_sync">811 设置与同步</string>
+    <!-- 桌面图标的名字（activity-alias 的 label）。
+         ★ 只有**两枚**（用户 2026-10-16 定的）：班级百宝箱 + 看作业。
+           「录作业」撤掉了 —— 它是给老师/管理员用的，从「设置」里进就够，
+           不该跟同学那两枚抢桌面位置（对齐桌面版：那两个快捷方式里没有编辑器）。 -->
+    <string name="alias_class">811 班级百宝箱</string>
+    <string name="alias_homework">811 看作业</string>
 
     <!-- 窗口标题（壳层顶栏上的字） -->
     <string name="view_title">811 看作业</string>
@@ -40,9 +42,52 @@
     <string name="gate_ok">进去</string>
     <string name="gate_cancel">算了</string>
     <string name="gate_wrong">密码不对</string>
-    <string name="gate_note">这里只拦得住同学。想改密码就改 PasswordGate.kt 里的常量，重打一个 APK。</string>
+    <!-- ★ 这里原来有一条 gate_note：「这里只拦得住同学。想改密码就改 PasswordGate.kt 里的常量」。
+         2026-10-16 按用户要求删掉了 —— 它把**改密码的位置**写在了门面上，
+         此地无银三百两，等于给想看的人一份操作指引。
+         （更早的实现还把它硬编码在 PasswordGateScreen.kt 里、没走这个资源，
+         那也违反了「界面上的字都在 strings.xml」的约定，一起清了。
+         门本身的定位 —— 弱口令、只防同学 —— 只写在 PasswordGate.kt 的注释里。） -->
+
+
+    <!-- ═══ 底栏导航（四项：作业 / 班级 / 百宝箱 / 我的）═══
+         前三项是站点页面，第四项是壳层页面（不走 WebView）。
+         图标用矢量图（`res/drawable/ic_tab_*.xml`），不用 emoji。 -->
+    <string name="tab_homework">作业</string>
+    <string name="tab_class">班级</string>
+    <string name="tab_box">百宝箱</string>
+    <string name="tab_mine">我的</string>
+
+    <!-- ═══ 首次启动的「个性化使用体验」（可跳过）═══ -->
+    <string name="onb_title">个性化使用体验</string>
+    <string name="onb_lead">填个名字和性别，界面会跟着变（男蓝女粉）。不填也能正常看作业。</string>
+    <string name="onb_name">你叫什么</string>
+    <string name="onb_gender">性别</string>
+    <string name="onb_male">男</string>
+    <string name="onb_female">女</string>
+    <string name="onb_save">就这样</string>
+    <string name="onb_later">以后再说</string>
+
+    <!-- ═══ 「我的」页：账号 + 设置 ═══ -->
+    <string name="mine_title">我的</string>
+    <string name="mine_account">账号</string>
+    <string name="mine_welcome">欢迎 %1$s</string>
+    <string name="mine_no_name">还没填名字</string>
+    <string name="mine_edit_account">改一下</string>
+    <string name="mine_clear_account">清除账号</string>
+    <string name="mine_cleared">账号清掉了</string>
+    <string name="mine_settings">设置</string>
+    <string name="mine_local_note">这个账号只存在这台设备上，不联网、不上传。</string>
+
+    <!-- ═══ 离线缓存 ═══ -->
+    <string name="cache_title">离线缓存</string>
+    <string name="cache_hint">联网看过的页面会自动存下来，断网时直接读本地。</string>
+    <string name="cache_clear">清掉离线缓存</string>
+    <string name="cache_cleared">离线缓存清完了</string>
+    <string name="cache_stats">已缓存 %1$d 个文件 · 约 %2$s</string>
 
     <!-- 设置与同步面板 -->
+    <string name="settings_editor">录作业</string>
     <string name="settings_origin">打开的是哪个站</string>
     <string name="settings_origin_hint">默认主站；连不上会自动往热铁盒、GitHub Pages、内置离线副本退。</string>
     <string name="settings_offline">云端全连不上时用内置离线副本</string>

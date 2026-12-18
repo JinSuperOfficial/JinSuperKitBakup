@@ -5,6 +5,8 @@
 
 # 部署产物（本地产物，由 prep-deploy 生成）
 dist/
+# 作业专用域名（homework.jinsuper.cn）的外壳目录：由 build/lib/site-shell.mjs 组装
+dist-homework/
 .deploy-changed.txt
 .newthings-filelist.txt
 
@@ -87,3 +89,9 @@ android/keystore.properties
 #   源码备份里少了它，换台机器也构建不了。
 #   写在最后、用 ! 反选：这是 android/ 这一节里唯一要进仓库的二进制。
 !android/gradle/wrapper/gradle-wrapper.jar
+
+# 作业同步截图（localhost 工具产物，不进备份）
+console/shots/
+
+# dock 的编译产物（build.cmd 生成，不入库）
+dock/out/

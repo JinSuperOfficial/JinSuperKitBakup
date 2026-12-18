@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>叮铃 · 昆阳三中食堂叫号</title>
+<style>
+:root{
+  --bg:#0c120f; --panel:#121c17; --panel-2:#0f1813; --line:#24352c; --line-2:#30463a;
+  --text:#f0eadc; --muted:#a0ada2; --dim:#6f7d73;
+  --orange:#e07a45; --orange-soft:#3a2418;
+  --green:#a3c974; --green-soft:#1e2d1b;
+  --red:#d66a5b; --red-soft:#331d1a;
+  --yellow:#e6c56a;
+  --radius:10px; --radius-sm:6px;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;
+  --sans:"Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.6;
+  background-image:radial-gradient(900px 500px at 85% -10%,rgba(224,122,69,.10),transparent 60%),
+    radial-gradient(800px 500px at 5% 110%,rgba(163,201,116,.06),transparent 60%);
+  background-attachment:fixed}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select,textarea{font:inherit;color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);
+  border-radius:var(--radius-sm);padding:9px 11px;outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgba(224,122,69,.16)}
+::placeholder{color:var(--dim)}
+.hidden{display:none!important}
+.app{max-width:1320px;margin:0 auto;padding:22px 22px 40px}
+
+/* ---------- 顶栏 ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:6px 2px 18px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{width:40px;height:40px;border-radius:10px;background:var(--orange);color:#1a0f09;display:grid;
+  place-items:center;font-weight:900;font-size:19px;box-shadow:0 6px 18px rgba(224,122,69,.25)}
+.brand b{display:block;font-size:19px;letter-spacing:.12em}
+.brand small{display:block;color:var(--muted);font-size:11.5px;letter-spacing:.14em}
+.top-meta{display:flex;align-items:center;gap:10px}
+.clock{font-family:var(--mono);font-size:15px;color:var(--muted);letter-spacing:.05em}
+.conn{font-size:11px;letter-spacing:.1em;padding:3px 9px;border:1px solid var(--line-2);border-radius:999px;color:var(--muted)}
+.conn.live{color:var(--green);border-color:#3c5332;background:var(--green-soft)}
+.conn.local{color:var(--yellow);border-color:#4d4327;background:#2a2517}
+.ghost{border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:6px 11px;font-size:12px;color:var(--muted);transition:.15s}
+.ghost:hover{color:var(--text);border-color:var(--dim)}
+
+/* ---------- 公告 ---------- */
+.notice{display:flex;align-items:flex-start;gap:14px;background:var(--panel);border:1px solid var(--line);
+  border-left:3px solid var(--yellow);border-radius:var(--radius);padding:13px 16px;margin-bottom:18px}
+.notice-label{flex:none;font-size:11px;letter-spacing:.16em;color:var(--yellow);padding-top:2px}
+.notice-text{flex:1;white-space:pre-wrap;word-break:break-word;color:var(--muted);font-size:13.5px;line-height:1.8}
+
+/* ---------- 我的班级 ---------- */
+.mine{display:flex;align-items:center;justify-content:space-between;gap:18px;
+  background:linear-gradient(100deg,var(--panel),#16231c);border:1px solid var(--line);
+  border-left:5px solid var(--dim);border-radius:var(--radius);padding:16px 20px;margin-bottom:18px;
+  transition:border-color .2s,background .2s}
+.mine.queue{border-left-color:var(--orange);background:linear-gradient(100deg,var(--orange-soft),#181712)}
+.mine.called{border-left-color:var(--green);background:linear-gradient(100deg,var(--green-soft),#141d13)}
+.mine.entered{border-left-color:var(--red);background:linear-gradient(100deg,var(--red-soft),#1c1513)}
+.mine-kicker{display:block;font-size:10.5px;letter-spacing:.22em;color:var(--muted);margin-bottom:2px}
+.mine-left b{font-size:24px;letter-spacing:.04em}
+.mine-floor{margin-left:10px;font-size:11.5px;color:var(--muted);border:1px solid var(--line-2);border-radius:99px;padding:1px 8px}
+.mine-right{text-align:right}
+.mine-state{display:block;font-size:22px;font-weight:800;letter-spacing:.04em;line-height:1.2}
+.mine.queue .mine-state{color:var(--orange)}
+.mine.called .mine-state{color:var(--green)}
+.mine.entered .mine-state{color:var(--red)}
+.mine-right small{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
+@media (max-width:640px){.mine{flex-wrap:wrap;gap:8px}.mine-right{text-align:left}}
+
+/* ---------- 主布局 ---------- */
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.board{min-width:0}
+.board-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:4px 0 14px}
+.board-head h1{margin:0;font-size:26px;letter-spacing:.06em}
+.sub{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+.floors{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px}
+.floor{padding:7px 18px;border-radius:6px;font-size:13px;color:var(--muted);transition:.15s}
+.floor:hover{color:var(--text)}
+.floor.active{background:var(--text);color:#141a16;font-weight:700}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.stat b{display:block;font-family:var(--mono);font-size:24px;line-height:1.1}
+.stat span{font-size:11.5px;color:var(--muted);letter-spacing:.08em}
+.stat.sq b{color:var(--orange)} .stat.sc b{color:var(--green)} .stat.se b{color:var(--red)} .stat.si b{color:var(--dim)}
+
+.group{margin-bottom:18px}
+.group h2{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px;letter-spacing:.18em;color:var(--muted);font-weight:600}
+.group h2 i{font-style:normal;font-family:var(--mono);color:var(--dim)}
+.rows{display:grid;gap:6px}
+.empty{margin:0;padding:10px 4px;color:var(--dim);font-size:13px}
+
+.row{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:12px;align-items:center;
+  background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--dim);
+  border-radius:8px;padding:11px 14px;transition:border-color .15s,background .15s,transform .15s}
+.row:hover{background:#15211b;transform:translateY(-1px)}
+.row.queue{border-left-color:var(--orange)}
+.row.called{border-left-color:var(--green)}
+.row.entered{border-left-color:var(--red);opacity:.78}
+.row .num{font-family:var(--mono);font-size:13px;color:var(--muted);text-align:center;white-space:nowrap}
+.row.queue .num{color:var(--orange);font-size:15px}
+.row .who{min-width:0}
+.row .who b{display:block;font-size:17px;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .who span{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
+.row .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mini{border:1px solid var(--line-2);border-radius:5px;padding:5px 9px;font-size:11.5px;color:var(--muted);transition:.15s;white-space:nowrap}
+.mini:hover{color:var(--text);border-color:var(--dim)}
+.mini.primary{background:var(--orange);border-color:var(--orange);color:#1a0f09;font-weight:700}
+.mini.primary:hover{filter:brightness(1.06)}
+.mini.green{background:var(--green);border-color:var(--green);color:#15200f;font-weight:700}
+.mini.danger{color:var(--red);border-color:#5a312b}
+
+.legend{display:flex;flex-wrap:wrap;gap:12px 20px;padding:12px 2px 0;border-top:1px solid var(--line);margin-top:6px}
+.legend span{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.iq{background:var(--orange)} .ic{background:var(--green)} .ie{background:var(--red)} .ii{background:var(--dim)}
+
+/* ---------- 侧栏 ---------- */
+.side{position:sticky;top:16px;display:grid;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.card h2{margin:0 0 4px;font-size:16px;letter-spacing:.06em}
+.hint{margin:0 0 14px;color:var(--muted);font-size:12px}
+.card label{display:block;margin-bottom:10px;font-size:11.5px;letter-spacing:.08em;color:var(--muted)}
+.card label input,.card label select{display:block;width:100%;margin-top:5px}
+.primary{display:inline-block;background:var(--orange);color:#1a0f09;border-radius:var(--radius-sm);
+  padding:9px 16px;font-weight:700;font-size:13px;transition:.15s}
+.primary:hover{filter:brightness(1.07)}
+.card > .primary{width:100%}
+.msg{min-height:18px;margin:10px 0 0;font-size:12px;color:var(--red)}
+.admin-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.admin-head b{display:block;font-size:15px}
+.admin-head small{display:block;color:var(--muted);font-size:11px}
+.admin-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.admin-tabs button{padding:7px 10px;font-size:12.5px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.admin-tabs button.active{color:var(--text);border-bottom-color:var(--orange)}
+.tab{display:block}
+.danger{width:100%;border:1px solid #5a312b;color:var(--red);border-radius:var(--radius-sm);padding:8px;font-size:12px;margin-bottom:12px}
+.danger:hover{background:var(--red-soft)}
+.admin-classes{display:grid;gap:5px;max-height:300px;overflow:auto;padding-right:2px}
+.ac{display:flex;align-items:center;gap:8px;background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font-size:12.5px}
+.ac .an{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac .st{font-size:10px;color:var(--muted)}
+.ac .st.queue{color:var(--orange)} .ac .st.called{color:var(--green)} .ac .st.entered{color:var(--red)}
+.ac .mini{padding:2px 6px;font-size:10.5px}
+details.add{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
+details.add summary{font-size:12px;color:var(--muted);cursor:pointer}
+.add-grid{display:grid;gap:6px;margin-top:8px}
+.add-grid input,.add-grid select{width:100%}
+.add-grid .primary{width:100%}
+.meal{margin-bottom:14px;border-bottom:1px dashed var(--line);padding-bottom:12px}
+.meal h3{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;font-size:13px;letter-spacing:.08em}
+.swap{font-size:11px;color:var(--muted);border:1px solid var(--line-2);border-radius:4px;padding:2px 7px}
+.times{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.times input{width:96px;padding:4px 6px;font-size:12px}
+.times span{color:var(--dim)}
+.groups{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cell{background:var(--panel-2);border:1px dashed var(--line);border-radius:5px;padding:6px;min-height:58px}
+.cell.drag{background:var(--orange-soft);border-color:var(--orange)}
+.cell h4{margin:0 0 4px;font-size:10.5px;color:var(--muted);font-weight:500}
+.tags{display:flex;flex-wrap:wrap;gap:3px}
+.tag{font-size:10.5px;padding:1px 5px;border:1px solid var(--line-2);border-radius:3px;cursor:grab;background:var(--panel)}
+.tag:hover{border-color:var(--orange);color:var(--orange)}
+textarea{width:100%;resize:vertical;margin-bottom:8px}
+
+/* ---------- toast / modal ---------- */
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,12px);background:var(--text);color:#141a16;
+  border-radius:8px;padding:10px 18px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:50;max-width:90vw}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:var(--red);color:#1a0d0a}
+.modal{position:fixed;inset:0;background:rgba(5,8,6,.72);display:flex;align-items:center;justify-content:center;padding:20px;z-index:60}
+.modal .box{width:min(420px,100%);background:var(--panel);border:1px solid var(--line-2);border-radius:12px;padding:20px}
+.modal h3{margin:0 0 14px;font-size:16px}
+.modal label{display:block;margin-bottom:9px;font-size:11.5px;color:var(--muted)}
+.modal input,.modal select{width:100%;margin-top:4px}
+.modal .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;color:var(--dim);font-size:11px;letter-spacing:.06em}
+
+@media (max-width:1023px){
+  .main{grid-template-columns:1fr}
+  .side{position:static;grid-row:2}
+}
+@media (max-width:640px){
+  .app{padding:14px 12px 30px}
+  .top{flex-wrap:wrap}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .row{grid-template-columns:54px minmax(0,1fr);gap:8px}
+  .row .acts{grid-column:1/-1;justify-content:flex-start;padding-left:54px}
+  .board-head{flex-wrap:wrap}
+  .notice{flex-wrap:wrap}
+  .groups{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark">叮</span>
+      <div><b>叮铃</b><small>KUNYANG NO.3 · CANTEEN</small></div>
+    </div>
+    <div class="top-meta">
+      <span id="clock" class="clock">--:--</span>
+      <span id="conn" class="conn">连接中</span>
+      <button id="logBtn" class="ghost">更新记录</button>
+    </div>
+  </header>
+
+  <div class="notice">
+    <div class="notice-label">公告</div>
+    <div id="noticeText" class="notice-text">正在读取系统公告…</div>
+    <button id="editNotice" class="ghost hidden">编辑</button>
+  </div>
+
+  <section class="mine" id="mine">
+    <div class="mine-left">
+      <span class="mine-kicker">我的班级</span>
+      <b id="mineName">八11班</b><span class="mine-floor" id="mineFloor">三楼</span>
+    </div>
+    <div class="mine-right">
+      <span class="mine-state" id="mineState">读取中</span>
+      <small id="mineNote">正在读取当前排队状态</small>
+    </div>
+  </section>
+
+  <main class="main">
+    <section class="board">
+      <div class="board-head">
+        <div>
+          <h1>排队实况</h1>
+          <p id="boardSub" class="sub">等待数据…</p>
+        </div>
+        <div class="floors" id="floors">
+          <button class="floor" data-floor="2">二楼</button>
+          <button class="floor active" data-floor="3">三楼</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat sq"><b id="stQueue">0</b><span>排队中</span></div>
+        <div class="stat sc"><b id="stCalled">0</b><span>已叫号</span></div>
+        <div class="stat se"><b id="stEntered">0</b><span>已进入</span></div>
+        <div class="stat si"><b id="stIdle">0</b><span>未排队</span></div>
+      </div>
+
+      <div id="queue">
+        <section class="group"><h2>排队中 <i id="cQueue">0</i></h2><div id="listQueue" class="rows"></div></section>
+        <section class="group"><h2>已叫号 <i id="cCalled">0</i></h2><div id="listCalled" class="rows"></div></section>
+        <section class="group"><h2>已进入 <i id="cEntered">0</i></h2><div id="listEntered" class="rows"></div></section>
+        <section class="group"><h2>未排队 <i id="cIdle">0</i></h2><div id="listIdle" class="rows"></div></section>
+      </div>
+
+      <div class="legend">
+        <span><i class="iq"></i>排队中（角标是当前第几名）</span>
+        <span><i class="ic"></i>已叫号，可以下楼</span>
+        <span><i class="ie"></i>已进入</span>
+        <span><i class="ii"></i>未排队</span>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section id="login" class="card">
+        <h2>管理员入口</h2>
+        <p class="hint">选楼层，输入密码；本楼层班级由你叫号。</p>
+        <label>楼层<select id="floorSel"><option value="2">二楼</option><option value="3" selected>三楼</option></select></label>
+        <label>账号<input id="acc" value="admin" autocomplete="username"></label>
+        <label>密码<input id="pwd" type="password" autocomplete="current-password" placeholder="输入密码"></label>
+        <button id="loginBtn" class="primary">进入管理</button>
+        <p id="loginMsg" class="msg"></p>
+      </section>
+
+      <section id="admin" class="card hidden">
+        <div class="admin-head">
+          <div><b id="adminTitle">三楼管理员</b><small id="adminSub">admin</small></div>
+          <button id="logout" class="ghost">退出</button>
+        </div>
+        <div class="admin-tabs" id="adminTabs">
+          <button data-tab="classes" class="active">班级</button>
+          <button data-tab="batches">批次</button>
+          <button data-tab="notice">公告</button>
+        </div>
+        <div id="tabClasses" class="tab">
+          <p class="hint">排队中的班级点「叫号」→ 变绿；再点「已进入」→ 变红。批次时间到了，服务端会自动把班级排进来。</p>
+          <button id="resetBtn" class="danger">全部重置为未排队</button>
+          <div id="adminClasses" class="admin-classes"></div>
+          <details class="add">
+            <summary>＋ 添加班级</summary>
+            <div class="add-grid">
+              <input id="newName" placeholder="班级名，例如 八14班">
+              <input id="newAcc" placeholder="账号">
+              <input id="newPwd" placeholder="密码">
+              <select id="newFloor"><option value="2">二楼</option><option value="3">三楼</option></select>
+              <button id="addClass" class="primary">添加</button>
+            </div>
+          </details>
+        </div>
+        <div id="tabBatches" class="tab hidden">
+          <div class="meal">
+            <h3>午餐 <button class="swap" data-meal="lunch">互换批次</button></h3>
+            <div class="times"><input type="time" id="lunch1"> <span>→</span> <input type="time" id="lunch2"></div>
+            <div id="lunchGroups" class="groups"></div>
+          </div>
+          <div class="meal">
+            <h3>晚餐 <button class="swap" data-meal="dinner">互换批次</button></h3>
+            <div class="times"><input type="time" id="dinner1"> <span>→</span> <input type="time" id="dinner2"></div>
+            <div id="dinnerGroups" class="groups"></div>
+          </div>
+          <button id="saveBatches" class="primary">保存批次</button>
+        </div>
+        <div id="tabNotice" class="tab hidden">
+          <textarea id="noticeInput" rows="6"></textarea>
+          <button id="saveNotice" class="primary">保存公告</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer><span>昆阳三中 · 叮铃开饭</span><span>按先来后到，叫号（变绿）才能下楼</span></footer>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<div id="modal" class="modal hidden">
+  <div class="box">
+    <h3>编辑班级</h3>
+    <label>班级名称<input id="mName"></label>
+    <label>账号<input id="mAcc"></label>
+    <label>密码<input id="mPwd"></label>
+    <label>楼层<select id="mFloor"><option value="2">二楼</option><option value="3">三楼</option></select></label>
+    <div class="btns">
+      <button id="mDelete" class="mini danger">删除</button>
+      <button id="mCancel" class="ghost">取消</button>
+      <button id="mSave" class="primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const DEMO = {
+  "2": ["八4班","八5班","八6班","八7班","八8班","九1班","九2班","八1班","八2班","八3班","九10班","九11班","九3班","九4班","九5班","九6班","九7班","九8班","九9班"],
+  "3": ["七4班","七5班","七6班","七7班","七8班","七9班","七10班","七1班","七2班","七3班","九12班","九13班","七11班","七12班","八9班","八10班","八11班","八12班","八13班"]
+};
+const DEMO_SEED = { "八4班":["orange",1], "八5班":["orange",2], "八6班":["green",3], "八7班":["red",4],
+  "七4班":["orange",1], "七5班":["orange",2], "七6班":["orange",3], "七7班":["green",4], "七8班":["red",5] };
+const KEY = "dqs.local.v3";
+
+const state = {
+  local: false,
+  classes: [],
+  lunch: null,
+  dinner: null,
+  announcement: "",
+  admin: null,
+  floor: "3",
+  editing: null
+};
+
+function saveLocal() {
+  try { localStorage.setItem(KEY, JSON.stringify({ classes: state.classes, lunch: state.lunch, dinner: state.dinner, announcement: state.announcement })); } catch (e) {}
+}
+function seedLocal() {
+  state.classes = [];
+  let id = 1;
+  for (const f of ["2", "3"]) {
+    for (const name of DEMO[f]) {
+      const d = DEMO_SEED[name];
+      state.classes.push({ id: id++, name, account: name, password: "", floor: f,
+        status: d ? d[0] : "white", queueOrder: d ? d[1] : null, isTop: false });
+    }
+  }
+  const groups = f => {
+    const names = DEMO[f], half = Math.ceil(names.length / 2);
+    return [{ floor: f, batch: 1, classes: names.slice(0, half) }, { floor: f, batch: 2, classes: names.slice(half) }];
+  };
+  state.lunch = { batch1Time: "11:40", batch2Time: "11:47", groups: [...groups("2"), ...groups("3")] };
+  state.dinner = { batch1Time: "17:00", batch2Time: "17:07", groups: [...groups("2"), ...groups("3")] };
+  state.announcement = "本系统按楼层分区管理，二楼和三楼分别排队。叫号（变绿）后才能下楼。";
+  saveLocal();
+}
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && Array.isArray(d.classes) && d.lunch && d.dinner) {
+        state.classes = d.classes; state.lunch = d.lunch; state.dinner = d.dinner;
+        state.announcement = d.announcement || ""; return;
+      }
+    }
+  } catch (e) {}
+  seedLocal();
+}
+
+function mockApi(path, opts = {}) {
+  const method = (opts.method || "GET").toUpperCase();
+  let body = {};
+  try { if (opts.body) body = JSON.parse(opts.body); } catch (e) {}
+  const p = path.replace(/^https?:\/\/[^/]+/, "");
+  if (p === "/api/settings") return { ok: true };
+  if (p === "/api/classes") {
+    if (method === "GET") return state.classes;
+    if (method === "POST") {
+      state.classes.push({ id: Date.now(), name: body.name, account: body.account, password: body.password,
+        floor: String(body.floor), status: "white", queueOrder: null, isTop: false });
+      saveLocal(); return { message: "班级已添加" };
+    }
+  }
+  if (p === "/api/classes/reset" && method === "POST") {
+    state.classes.forEach(c => { c.status = "white"; c.queueOrder = null; c.isTop = false; });
+    saveLocal(); return { message: "已全部重置" };
+  }
+  let m = p.match(/^\/api\/classes\/(\d+)\/(call|top)$/);
+  if (m) {
+    const c = state.classes.find(x => String(x.id) === m[1]);
+    if (!c) throw new Error("班级不存在");
+    if (m[2] === "top") { c.isTop = !c.isTop; saveLocal(); return { message: "已置顶" }; }
+    let message = "";
+    if (c.status === "orange") { c.status = "green"; message = c.name + "，请到" + c.floor + "楼取餐"; }
+    else if (c.status === "green") { c.status = "red"; }
+    saveLocal();
+    return { message, floor: c.floor };
+  }
+  m = p.match(/^\/api\/classes\/(\d+)$/);
+  if (m) {
+    const i = state.classes.findIndex(x => String(x.id) === m[1]);
+    if (i < 0) throw new Error("班级不存在");
+    if (method === "DELETE") { state.classes.splice(i, 1); saveLocal(); return { message: "已删除" }; }
+    if (method === "PUT") { Object.assign(state.classes[i], { name: body.name, account: body.account, password: body.password, floor: String(body.floor) }); saveLocal(); return { message: "已保存" }; }
+  }
+  m = p.match(/^\/api\/batch-schedule\/(lunch|dinner)$/);
+  if (m) {
+    if (method === "GET") return state[m[1]];
+    if (method === "POST") {
+      state[m[1]] = { batch1Time: body.batch1Time, batch2Time: body.batch2Time, groups: body.groups || state[m[1]].groups };
+      saveLocal(); return { message: "已保存" };
+    }
+  }
+  if (p === "/api/announcement") {
+    if (method === "GET") return { announcement: state.announcement };
+    if (method === "POST") { state.announcement = body.announcement; saveLocal(); return { message: "已保存" }; }
+  }
+  if (p === "/api/admin/login") {
+    if (String(body.password) === "114514") return { message: "登录成功" };
+    throw new Error("密码错误");
+  }
+  throw new Error("本地模式暂不支持");
+}
+
+async function api(path, opts = {}) {
+  if (state.local) return mockApi(path, opts);
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!res.ok) {
+    let msg = "HTTP " + res.status;
+    try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (e) {}
+    throw new Error(msg);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function loadClasses() { state.classes = await api("/api/classes"); }
+async function loadAnnouncement() { const r = await api("/api/announcement"); state.announcement = r.announcement || ""; }
+async function loadBatches() {
+  const [l, d] = await Promise.all([api("/api/batch-schedule/lunch"), api("/api/batch-schedule/dinner")]);
+  state.lunch = l; state.dinner = d;
+}
+
+function setConn(text, cls) { const el = $("conn"); el.textContent = text; el.className = "conn " + cls; }
+
+function count(list) {
+  return {
+    queue: list.filter(c => c.status === "orange").length,
+    called: list.filter(c => c.status === "green").length,
+    entered: list.filter(c => c.status === "red").length,
+    idle: list.filter(c => c.status === "white").length
+  };
+}
+function sortQueue(a, b) { const ao = a.queueOrder || 9999, bo = b.queueOrder || 9999; return ao - bo || a.id - b.id; }
+function statusText(c) {
+  if (c.status === "orange") return c.queueOrder ? "排队中 · 当前第 " + c.queueOrder + " 名" : "排队中";
+  if (c.status === "green") return "已叫号，请下楼";
+  if (c.status === "red") return "已进入";
+  return "未排队";
+}
+function statusClass(c) { return c.status === "orange" ? "queue" : c.status; }
+
+function rowHtml(c, idx, opts) {
+  const adminThis = state.admin && String(state.admin.floor) === String(c.floor);
+  const num = c.status === "orange" ? "第 " + (c.queueOrder || idx + 1) + " 名" : (c.status === "green" ? "叫号" : c.status === "red" ? "进入" : "—");
+  let acts = "";
+  if (adminThis && c.status === "orange") {
+    acts = `<button class="mini primary" data-call="${c.id}">叫号</button><button class="mini" data-top="${c.id}">置顶</button>`;
+  } else if (adminThis && c.status === "green") {
+    acts = `<button class="mini green" data-call="${c.id}">已进入</button><button class="mini" data-top="${c.id}">置顶</button>`;
+  } else if (adminThis && c.status === "white") {
+    acts = `<button class="mini" data-top="${c.id}">置顶</button>`;
+  }
+  return `<div class="row ${statusClass(c)}">
+    <div class="num">${esc(num)}</div>
+    <div class="who"><b>${esc(c.name)}</b><span>${esc(statusText(c))}${c.isTop ? " · 置顶" : ""}</span></div>
+    <div class="acts">${acts}</div>
+  </div>`;
+}
+
+function renderBoard() {
+  const list = state.classes.filter(c => String(c.floor) === String(state.floor));
+  const q = list.filter(c => c.status === "orange").sort(sortQueue);
+  const called = list.filter(c => c.status === "green").sort(sortQueue);
+  const entered = list.filter(c => c.status === "red").sort(sortQueue);
+  const idle = list.filter(c => c.status === "white");
+  $("listQueue").innerHTML = q.length ? q.map((c, i) => rowHtml(c, i)).join("") : '<p class="empty">没有班级排队</p>';
+  $("listCalled").innerHTML = called.length ? called.map((c, i) => rowHtml(c, i)).join("") : '<p class="empty">还没有叫号</p>';
+  $("listEntered").innerHTML = entered.length ? entered.map((c, i) => rowHtml(c, i)).join("") : '<p class="empty">还没有班级进入</p>';
+  $("listIdle").innerHTML = idle.length ? idle.map((c, i) => rowHtml(c, i)).join("") : '<p class="empty">这个楼层都排上队了</p>';
+  const n = count(list);
+  $("stQueue").textContent = n.queue; $("stCalled").textContent = n.called;
+  $("stEntered").textContent = n.entered; $("stIdle").textContent = n.idle;
+  $("cQueue").textContent = q.length; $("cCalled").textContent = called.length;
+  $("cEntered").textContent = entered.length; $("cIdle").textContent = idle.length;
+  $("boardSub").textContent = (state.floor === "2" ? "二楼" : "三楼") + " · 共 " + list.length + " 个班级";
+  document.querySelectorAll("#floors .floor").forEach(b => b.classList.toggle("active", b.dataset.floor === state.floor));
+}
+
+function renderNotice() {
+  $("noticeText").textContent = state.announcement || "暂无公告";
+  $("noticeInput").value = state.announcement || "";
+  $("editNotice").classList.toggle("hidden", !state.admin);
+}
+
+function renderAdmin() {
+  const on = !!state.admin;
+  $("login").classList.toggle("hidden", on);
+  $("admin").classList.toggle("hidden", !on);
+  $("editNotice").classList.toggle("hidden", !on);
+  if (!on) return;
+  $("adminTitle").textContent = (state.admin.floor === "2" ? "二楼" : "三楼") + "管理员";
+  $("adminSub").textContent = state.admin.account || "admin";
+  const list = state.classes.filter(c => String(c.floor) === String(state.admin.floor));
+  list.sort(sortQueue);
+  $("adminClasses").innerHTML = list.map(c => `<div class="ac">
+    <span class="an">${esc(c.name)}</span>
+    <span class="st ${statusClass(c)}">${esc(statusText(c))}</span>
+    ${c.status === "orange" ? `<button class="mini" data-call="${c.id}">叫号</button>` : c.status === "green" ? `<button class="mini" data-call="${c.id}">进入</button>` : ""}
+    <button class="mini" data-edit="${c.id}">改</button>
+  </div>`).join("") || '<p class="empty">没有班级</p>';
+  renderBatches();
+}
+
+function renderBatches() {
+  if (!state.lunch || !state.dinner) return;
+  $("lunch1").value = state.lunch.batch1Time; $("lunch2").value = state.lunch.batch2Time;
+  $("dinner1").value = state.dinner.batch1Time; $("dinner2").value = state.dinner.batch2Time;
+  for (const meal of ["lunch", "dinner"]) {
+    const box = $(meal + "Groups");
+    const s = state[meal];
+    box.innerHTML = s.groups.map(g => `<div class="cell" data-meal="${meal}" data-floor="${g.floor}" data-batch="${g.batch}">
+      <h4>${g.floor === "2" ? "二楼" : "三楼"} · 第 ${g.batch} 批（${g.classes.length}）</h4>
+      <div class="tags">${g.classes.map(name => `<span class="tag" draggable="true" data-name="${esc(name)}" data-meal="${meal}" data-floor="${g.floor}" data-batch="${g.batch}">${esc(name)}</span>`).join("")}</div>
+    </div>`).join("");
+  }
+}
+
+const MINE_NAMES = ["八11班", "八年级11班"];
+function findMine() {
+  return state.classes.find(c => MINE_NAMES.includes(c.name)) ||
+         state.classes.find(c => /^八(年级)?11班$/.test(c.name)) ||
+         state.classes.find(c => c.name.startsWith("八") && c.name.includes("11班"));
+}
+function renderMine() {
+  const c = findMine();
+  const box = $("mine");
+  if (!c) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  $("mineName").textContent = c.name.startsWith("八") && !c.name.startsWith("八年级") ? "八年级" + c.name.slice(1) : c.name;
+  $("mineFloor").textContent = c.floor === "2" ? "二楼" : "三楼";
+  let stateText, note;
+  if (c.status === "orange") {
+    stateText = "排队中";
+    note = c.queueOrder ? "当前第 " + c.queueOrder + " 名 · 还没叫号" : "排队中 · 还没叫号";
+  } else if (c.status === "green") {
+    stateText = "已叫号";
+    note = "可以下楼取餐了";
+  } else if (c.status === "red") {
+    stateText = "已进入";
+    note = "这轮已经完成";
+  } else {
+    stateText = "未排队";
+    note = "还没排上队";
+  }
+  box.className = "mine " + statusClass(c);
+  $("mineState").textContent = stateText;
+  $("mineNote").textContent = note;
+}
+
+function renderAll() { renderBoard(); renderMine(); renderNotice(); renderAdmin(); }
+
+function toast(msg, err) {
+  const t = $("toast"); t.textContent = msg; t.className = "toast on" + (err ? " err" : "");
+  clearTimeout(t._tm); t._tm = setTimeout(() => { t.className = "toast"; }, 2600);
+}
+
+function tick() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  $("clock").textContent = p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  let next = null, label = "";
+  if (state.lunch && state.dinner) {
+    const now = d.getHours() * 60 + d.getMinutes();
+    const cand = [
+      [state.lunch.batch1Time, "午餐第一批"], [state.lunch.batch2Time, "午餐第二批"],
+      [state.dinner.batch1Time, "晚餐第一批"], [state.dinner.batch2Time, "晚餐第二批"]
+    ];
+    for (const [t, name] of cand) {
+      const [h, m] = t.split(":").map(Number);
+      const at = h * 60 + m;
+      if (at >= now && (!next || at < next.at)) next = { at, name };
+    }
+    if (next) {
+      const left = next.at - now;
+      label = " · 距" + next.name + "约 " + left + " 分钟";
+    }
+  }
+  $("boardSub").textContent = (state.floor === "2" ? "二楼" : "三楼") + " · 共 " + state.classes.filter(c => String(c.floor) === state.floor).length + " 个班级" + label;
+}
+
+async function callClass(id) {
+  try {
+    const r = await api("/api/classes/" + id + "/call", { method: "POST" });
+    await loadClasses(); renderAll();
+    if (r && r.message) toast(r.message); else toast("状态已更新");
+  } catch (e) { toast("操作失败：" + e.message, true); }
+}
+async function topClass(id) {
+  try { const r = await api("/api/classes/" + id + "/top", { method: "POST" }); await loadClasses(); renderAll(); if (r && r.message) toast(r.message); }
+  catch (e) { toast("操作失败：" + e.message, true); }
+}
+async function resetClasses() {
+  if (!confirm("把所有班级重置为未排队？")) return;
+  try { await api("/api/classes/reset", { method: "POST" }); await loadClasses(); renderAll(); toast("已全部重置"); }
+  catch (e) { toast("重置失败：" + e.message, true); }
+}
+async function login() {
+  const floor = $("floorSel").value, account = $("acc").value.trim() || "admin", pwd = $("pwd").value;
+  $("loginMsg").textContent = "";
+  try {
+    let result;
+    if (pwd === "114514") { result = { message: "登录成功" }; }
+    else { result = await api("/api/admin/login", { method: "POST", body: JSON.stringify({ account, password: pwd, floor }) }); }
+    state.admin = { floor, account: pwd === "114514" ? "admin" : account };
+    localStorage.setItem("currentAdmin", JSON.stringify({ floor, account: state.admin.account }));
+    state.floor = floor;
+    $("pwd").value = "";
+    renderAll();
+    toast(result.message || "登录成功");
+  } catch (e) { $("loginMsg").textContent = e.message; }
+}
+function logout() {
+  state.admin = null; localStorage.removeItem("currentAdmin"); renderAll(); toast("已退出");
+}
+function restoreAdmin() {
+  try {
+    const a = JSON.parse(localStorage.getItem("currentAdmin") || "null");
+    if (a && a.floor) { state.admin = a; state.floor = String(a.floor); }
+  } catch (e) {}
+}
+
+async function saveBatches() {
+  try {
+    const l = state.lunch, d = state.dinner;
+    l.batch1Time = $("lunch1").value; l.batch2Time = $("lunch2").value;
+    d.batch1Time = $("dinner1").value; d.batch2Time = $("dinner2").value;
+    await api("/api/batch-schedule/lunch", { method: "POST", body: JSON.stringify({ batch1Time: l.batch1Time, batch2Time: l.batch2Time, groups: l.groups }) });
+    await api("/api/batch-schedule/dinner", { method: "POST", body: JSON.stringify({ batch1Time: d.batch1Time, batch2Time: d.batch2Time, groups: d.groups }) });
+    await loadBatches(); renderBatches(); toast("批次已保存");
+  } catch (e) { toast("保存失败：" + e.message, true); }
+}
+function swapBatches(meal) {
+  const s = state[meal];
+  ["2", "3"].forEach(f => {
+    const g1 = s.groups.find(g => g.floor === f && g.batch === 1);
+    const g2 = s.groups.find(g => g.floor === f && g.batch === 2);
+    if (g1 && g2) { const t = g1.classes; g1.classes = g2.classes; g2.classes = t; }
+  });
+  renderBatches();
+}
+async function saveNotice() {
+  const text = $("noticeInput").value.trim();
+  if (!text) return toast("公告不能为空", true);
+  try { await api("/api/announcement", { method: "POST", body: JSON.stringify({ announcement: text }) }); state.announcement = text; renderNotice(); toast("公告已保存"); }
+  catch (e) { toast("保存失败：" + e.message, true); }
+}
+
+function openEdit(id) {
+  const c = state.classes.find(x => x.id === id); if (!c) return;
+  state.editing = id;
+  $("mName").value = c.name; $("mAcc").value = c.account || ""; $("mPwd").value = c.password || ""; $("mFloor").value = c.floor;
+  $("modal").classList.remove("hidden");
+}
+function closeEdit() { state.editing = null; $("modal").classList.add("hidden"); }
+async function saveEdit() {
+  if (!state.editing) return;
+  try {
+    await api("/api/classes/" + state.editing, { method: "PUT", body: JSON.stringify({ name: $("mName").value, account: $("mAcc").value, password: $("mPwd").value, floor: $("mFloor").value }) });
+    await loadClasses(); closeEdit(); renderAll(); toast("班级已保存");
+  } catch (e) { toast("保存失败：" + e.message, true); }
+}
+async function deleteEdit() {
+  if (!state.editing || !confirm("删除这个班级？不可恢复。")) return;
+  try { await api("/api/classes/" + state.editing, { method: "DELETE" }); await loadClasses(); closeEdit(); renderAll(); toast("已删除"); }
+  catch (e) { toast("删除失败：" + e.message, true); }
+}
+async function addClass() {
+  const name = $("newName").value.trim(), account = $("newAcc").value.trim(), pwd = $("newPwd").value, floor = $("newFloor").value;
+  if (!name || !account || !pwd) return toast("班级名、账号、密码都要填", true);
+  try { const r = await api("/api/classes", { method: "POST", body: JSON.stringify({ name, account, password: pwd, floor }) }); await loadClasses(); renderAll(); $("newName").value = $("newAcc").value = $("newPwd").value = ""; toast(r.message || "已添加"); }
+  catch (e) { toast("添加失败：" + e.message, true); }
+}
+
+function bind() {
+  $("loginBtn").addEventListener("click", login);
+  $("pwd").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+  $("logout").addEventListener("click", logout);
+  $("resetBtn").addEventListener("click", resetClasses);
+  $("saveBatches").addEventListener("click", saveBatches);
+  $("saveNotice").addEventListener("click", saveNotice);
+  $("addClass").addEventListener("click", addClass);
+  $("editNotice").addEventListener("click", () => { $("noticeInput").focus(); document.querySelector('[data-tab="notice"]').click(); });
+  $("logBtn").addEventListener("click", () => toast("新版界面 · 2026-12 · 现在按已叫号顺序下楼"));
+  document.querySelectorAll("#adminTabs button").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("#adminTabs button").forEach(x => x.classList.toggle("active", x === b));
+    const caps = { classes: "Classes", batches: "Batches", notice: "Notice" };
+    for (const t of ["classes", "batches", "notice"]) $("tab" + caps[t]).classList.toggle("hidden", t !== b.dataset.tab);
+  }));
+  $("floors").addEventListener("click", e => {
+    const b = e.target.closest("[data-floor]"); if (!b) return;
+    state.floor = b.dataset.floor; renderBoard();
+  });
+  $("queue").addEventListener("click", e => {
+    const call = e.target.closest("[data-call]"), top = e.target.closest("[data-top]");
+    if (call) callClass(Number(call.dataset.call));
+    else if (top) topClass(Number(top.dataset.top));
+  });
+  $("adminClasses").addEventListener("click", e => {
+    const call = e.target.closest("[data-call]"), edit = e.target.closest("[data-edit]");
+    if (call) callClass(Number(call.dataset.call));
+    else if (edit) openEdit(Number(edit.dataset.edit));
+  });
+  document.querySelectorAll(".swap").forEach(b => b.addEventListener("click", () => swapBatches(b.dataset.meal)));
+  $("lunchGroups").addEventListener("dragstart", e => { const t = e.target.closest(".tag"); if (!t) return; e.dataTransfer.setData("text/plain", JSON.stringify({ name: t.dataset.name, meal: t.dataset.meal, floor: t.dataset.floor, batch: t.dataset.batch })); });
+  $("dinnerGroups").addEventListener("dragstart", e => { const t = e.target.closest(".tag"); if (!t) return; e.dataTransfer.setData("text/plain", JSON.stringify({ name: t.dataset.name, meal: t.dataset.meal, floor: t.dataset.floor, batch: t.dataset.batch })); });
+  document.querySelectorAll(".groups").forEach(box => {
+    box.addEventListener("dragover", e => { const c = e.target.closest(".cell"); if (c) { e.preventDefault(); c.classList.add("drag"); } });
+    box.addEventListener("dragleave", e => { const c = e.target.closest(".cell"); if (c) c.classList.remove("drag"); });
+    box.addEventListener("drop", e => {
+      const c = e.target.closest(".cell"); if (!c) return; e.preventDefault(); c.classList.remove("drag");
+      let d; try { d = JSON.parse(e.dataTransfer.getData("text/plain")); } catch (x) { return; }
+      if (d.meal !== c.dataset.meal) return toast("只能在同一餐次内拖动", true);
+      const s = state[c.dataset.meal];
+      const from = s.groups.find(g => g.floor === d.floor && String(g.batch) === String(d.batch));
+      const to = s.groups.find(g => g.floor === c.dataset.floor && String(g.batch) === c.dataset.batch);
+      if (!from || !to || from === to) return;
+      const i = from.classes.indexOf(d.name); if (i < 0) return;
+      from.classes.splice(i, 1); to.classes.push(d.name); renderBatches();
+    });
+  });
+  $("mCancel").addEventListener("click", closeEdit);
+  $("mSave").addEventListener("click", saveEdit);
+  $("mDelete").addEventListener("click", deleteEdit);
+  $("modal").addEventListener("click", e => { if (e.target === $("modal")) closeEdit(); });
+}
+
+async function boot() {
+  restoreAdmin();
+  try { await api("/api/settings"); state.local = false; setConn("实时", "live"); }
+  catch (e) { state.local = true; loadLocal(); setConn("本地演示", "local"); }
+  try {
+    await Promise.all([loadClasses(), loadAnnouncement(), loadBatches()]);
+    if (state.local) setConn("本地演示", "local");
+  } catch (e) {
+    if (!state.local) { state.local = true; loadLocal(); setConn("本地演示", "local"); }
+    await loadClasses().catch(() => {});
+  }
+  renderAll(); bind(); tick();
+  setInterval(() => loadClasses().then(renderAll).catch(() => {}), 5000);
+  setInterval(() => loadAnnouncement().then(renderNotice).catch(() => {}), 15000);
+  setInterval(tick, 1000);
+}
+document.addEventListener("DOMContentLoaded", boot);
+</script>
+</body>
+</html>

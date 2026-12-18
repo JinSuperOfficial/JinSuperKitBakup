@@ -17,6 +17,11 @@ rem  rth / gh / check / serve / status / bakup, and "hwk" (enter
 rem  today's homework; it shares the implementation with the console's
 rem  homework panel). Run "deploy.cmd --help" for the current list.
 rem
+rem  "hwksync" is the homework pipeline: apply an hwk folder -> deploy ->
+rem  a full-page screenshot on the Desktop:
+rem    deploy.cmd hwksync                    use the default hwk source
+rem    deploy.cmd hwksync --from <hwk dir>   use a folder you pick
+rem
 rem  "sync" is the cross-network channel (the school machine can only
 rem  reach Gitee), implemented once in build\sync-cli.mjs and shared
 rem  with console.cmd / console.sh:

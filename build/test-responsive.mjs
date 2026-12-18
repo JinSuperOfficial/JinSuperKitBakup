@@ -37,6 +37,10 @@ const SITE_PAGES = [
   'class/english.html',
   'class/classtable.html',
   'class/run.html',
+  'class/report.html',
+  'class/random.html',
+  'class/clocky.html',
+  'docs/terms.html',
 ];
 
 /**
@@ -84,7 +88,8 @@ test('每个站点页面都有 viewport meta，且带 viewport-fit=cover', () =>
 });
 
 test('构建模板也带 viewport-fit=cover', () => {
-  for (const rel of ['build/template/docs.html', 'build/template/blog.html', 'build/template/post.html']) {
+  for (const rel of ['build/template/docs.html', 'build/template/blog.html', 'build/template/post.html',
+                     'build/template/hwk-domain.html']) {
     const html = read(rel);
     const m = html.match(/<meta\s+name=["']viewport["']\s+content=["']([^"']*)["']/i);
     assert.ok(m, `${rel}：没有 viewport meta`);
@@ -317,18 +322,27 @@ test('★ 开关不是面板的孩子（避开 transform 当包含块的坑）',
   );
 });
 
-test('残留检查：响应式改造没有引入新的外部请求', () => {
-  /* 硬规则：禁 CDN、禁外部字体。响应式改造最容易「顺手加个字体」。 */
+test('残留检查：站点页面没有外部资源请求（禁 CDN / 禁外部字体）', () => {
+  /* 硬规则是「不加载站外东西」：外链字体、CDN 脚本、外站图片都算。
+     点出去看的外站**导航链接**（页脚里那些 github / tts / demo）不算 ——
+     它们是内容，不是资源；否则页脚一加，这条就会误报一整排。
+     所以这里只看真正会发起请求的位置：
+       <script src> / <link href> / <img|iframe|source|video|audio src> / CSS 里的 url()|
+     另外把这些标签里指向自家域名的绝对地址放行（站点本来就这样写）。 */
+  const own = /^https?:\/\/(www\.)?jinsuper\.(cn|rth1\.xyz)|^https?:\/\/jinsuperofficial\.github\.io/i;
+  const RESOURCE_TAG = /<(script|link|img|iframe|source|video|audio|embed|object)\b[^>]*?(?:src|href)\s*=\s*["'](https?:\/\/[^"']+)["']/gi;
+  const CSS_URL = /url\(\s*["']?(https?:\/\/[^)"']+)/gi;
+
   for (const rel of SITE_PAGES) {
     const html = read(path.join(SITE, rel));
-    const externals = [...html.matchAll(/(?:src|href)\s*=\s*["'](https?:\/\/[^"']+)["']/gi)]
-      .map((m) => m[1])
-      /* 站点里本来就有的、指向自己域名的绝对地址允许保留 */
-      .filter((u) => !/^https?:\/\/(www\.)?jinsuper\.(cn|rth1\.xyz)|^https?:\/\/jinsuperofficial\.github\.io/i.test(u));
+    const hits = [];
+    for (const m of html.matchAll(RESOURCE_TAG)) hits.push(m[2]);
+    for (const m of styleOf(html).matchAll(CSS_URL)) hits.push(m[1]);
+    const externals = hits.filter((u) => !own.test(u));
     assert.deepEqual(
       externals,
       [],
-      `${rel}：出现站外绝对地址 ${externals.join(', ')} —— 站点硬规则禁 CDN / 禁外部字体`,
+      `${rel}：出现站外资源 ${externals.join(', ')} —— 站点硬规则禁 CDN / 禁外部字体`,
     );
   }
 });

@@ -32,10 +32,13 @@
   ; 桌面
   CreateShortCut "$DESKTOP\班级百宝箱.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\resources\icon.ico" 0
   CreateShortCut "$DESKTOP\作业编辑器.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--app=homework" "$INSTDIR\resources\icon-hwk.ico" 0
+  ; 智慧悬浮窗是**另一个程序**（C++ 静态编译，见仓库 dock/），不是这个 exe 的另一个模式
+  CreateShortCut "$DESKTOP\智慧悬浮窗.lnk" "$INSTDIR\resources\bin\smart_dock.exe" "" "$INSTDIR\resources\bin\smart_dock.exe" 0
 
   ; 开始菜单
   CreateShortCut "$SMPROGRAMS\811 套装\班级百宝箱.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\resources\icon.ico" 0
   CreateShortCut "$SMPROGRAMS\811 套装\作业编辑器.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--app=homework" "$INSTDIR\resources\icon-hwk.ico" 0
+  CreateShortCut "$SMPROGRAMS\811 套装\智慧悬浮窗.lnk" "$INSTDIR\resources\bin\smart_dock.exe" "" "$INSTDIR\resources\bin\smart_dock.exe" 0
 !macroend
 
 ; ── 开工前提醒：机器上还有一份「给所有用户」装的旧版 ──────────────
@@ -51,7 +54,9 @@
 !macro customUnInstall
   Delete "$DESKTOP\班级百宝箱.lnk"
   Delete "$DESKTOP\作业编辑器.lnk"
+  Delete "$DESKTOP\智慧悬浮窗.lnk"
   Delete "$SMPROGRAMS\811 套装\班级百宝箱.lnk"
   Delete "$SMPROGRAMS\811 套装\作业编辑器.lnk"
+  Delete "$SMPROGRAMS\811 套装\智慧悬浮窗.lnk"
   RMDir "$SMPROGRAMS\811 套装"
 !macroend

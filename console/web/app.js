@@ -3091,6 +3091,240 @@
     $('hwkReindex').addEventListener('click', hkReindex);
   }
 
+  /* ═══════════ #13.5 作业同步（apply → 部署 → 截图） ═══════════
+     和 `./部署.sh hwksync` 是同一份实现：服务端起 `hwksync` 管线，
+     里面跑 build/hwk-sync.mjs（导入 → deploy-cli full → 截图）。
+     面板只负责三件事：预检、起作业、看日志 / 最近那张图。
+     截图存两份：桌面 HWK.tmp.png（老规矩）+ console/shots/（这里 <img> 预览）。
+     ═══════════ */
+
+  const HKS = {
+    loaded: false,
+    plan: null,
+    job: { id: null, timer: null, offset: 0, running: false },
+  };
+
+  const HKS_LS = { from: 'console.hwksync.from', out: 'console.hwksync.out' };
+  function hksRead(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
+  function hksWrite(key, val) { try { if (val) localStorage.setItem(key, val); } catch { /* 忽略 */ } }
+
+  const HKS_BADGE = {
+    add: ['published', '新增'],
+    update: ['archived', '更新'],
+    same: ['unpublished', '相同'],
+    stale: ['draft', '跳过'],
+    bad: ['orphan', '坏文件'],
+  };
+
+  function hksNote(text) {
+    const box = $('hwkSyncNote');
+    box.textContent = text;
+    box.hidden = !text;
+  }
+
+  function hksRenderPlan(plan) {
+    HKS.plan = plan;
+    const c = (plan && plan.counts) || {};
+    $('hwkSyncCounts').textContent =
+      `新增 ${c.add || 0} · 更新 ${c.update || 0} · 相同 ${c.same || 0} · 跳过 ${c.stale || 0}`;
+    const list = $('hwkSyncPlan');
+    list.replaceChildren();
+    const entries = (plan && plan.entries) || [];
+    if (!entries.length) {
+      list.appendChild(el('li', 'empty', (plan && plan.errors && plan.errors[0]) || '来源里没有 hwk-*.json'));
+    }
+    entries.forEach((e) => {
+      const [cls, text] = HKS_BADGE[e.action] || HKS_BADGE.bad;
+      const li = el('li');
+      li.appendChild(el('span', 'badge ' + cls, text));
+      const body = el('div', 'a-body');
+      body.appendChild(el('span', 'a-title', (e.date || '（无日期）') + '　' + (e.id || e.name)));
+      body.appendChild(el('span', 'a-meta', (e.reason || '') + (e.file ? '　' + e.file.split('/').pop() : '')));
+      li.appendChild(body);
+      if (e.action === 'update' || e.action === 'add') {
+        li.title = '点「同步 → 上传 → 截图」就会写进站点';
+      }
+      list.appendChild(li);
+    });
+    if (plan && plan.errors && plan.errors.length) {
+      hksNote(plan.errors.join('\n'));
+    } else {
+      hksNote('');
+    }
+  }
+
+  function hksShowShot(shot) {
+    if (!shot || !shot.name) { $('hwkSyncShotWrap').hidden = true; return; }
+    const src = shot.url + '?t=' + Date.now();
+    $('hwkSyncShot').src = src;
+    $('hwkSyncShotLink').href = src;
+    $('hwkSyncShotWrap').hidden = false;
+    const parts = [];
+    if (shot.date) parts.push(shot.date);
+    if (shot.bytes) parts.push(fmtBytes(shot.bytes));
+    $('hwkSyncShotMeta').textContent = parts.join(' · ') + '　点图看原图';
+  }
+
+  function hksShowLast(last, shots) {
+    const newest = (shots && shots[0]) || null;
+    if (newest) {
+      hksShowShot(newest);
+      if (last && last.shot && last.shot.width) {
+        $('hwkSyncShotMeta').textContent =
+          `${last.shot.width}×${last.shot.height} CSS · ${last.shot.dpr}x · ${fmtBytes(last.shot.bytes)}　`
+          + (last.at ? fmtTime(Date.parse(last.at)) : '');
+      }
+      return;
+    }
+    $('hwkSyncShotWrap').hidden = true;
+  }
+
+  async function hksLoad(showToast) {
+    let r;
+    try {
+      r = await api('GET', '/api/hwk/sync');
+    } catch (e) {
+      hksNote('读不到作业同步状态：' + e.message);
+      if (showToast) toast('读不到作业同步状态：' + e.message, 'bad');
+      return;
+    }
+    HKS.loaded = true;
+    const fromEl = $('hwkSyncFrom');
+    const outEl = $('hwkSyncOut');
+    if (!fromEl.value) fromEl.value = hksRead(HKS_LS.from) || (r.source && r.source.dir) || '';
+    if (!outEl.value) outEl.value = hksRead(HKS_LS.out) || r.shot || '';
+    if (r.plan) hksRenderPlan(r.plan);
+    if (r.ok === false && r.error) hksNote(r.error);
+    hksShowLast(r.last, r.shots);
+
+    /* 控制台重启过也要能接上正在跑的那个作业 */
+    try {
+      const jobs = await api('GET', '/api/jobs');
+      const cur = jobs.current;
+      if (cur && cur.pipeline === 'hwksync' && !HKS.job.running) {
+        HKS.job.id = cur.id;
+        HKS.job.offset = 0;
+        HKS.job.running = true;
+        $('hwkSyncLog').textContent = '';
+        hksPoll();
+        HKS.job.timer = setInterval(hksPoll, 600);
+      }
+    } catch { /* 忽略 */ }
+    if (showToast) toast('预检完成：新增 ' + (r.plan && r.plan.counts.add || 0)
+      + ' · 更新 ' + (r.plan && r.plan.counts.update || 0), 'ok');
+  }
+
+  async function hksPlanNow() {
+    const from = $('hwkSyncFrom').value.trim();
+    if (!from) { toast('先填来源目录', 'warn'); return; }
+    hksWrite(HKS_LS.from, from);
+    $('hwkSyncReload').disabled = true;
+    try {
+      const r = await api('POST', '/api/hwk/sync/plan', { from });
+      hksRenderPlan(r.plan);
+      toast('预检完成', 'ok');
+    } catch (e) {
+      toast('预检失败：' + e.message, 'bad');
+    } finally {
+      $('hwkSyncReload').disabled = false;
+    }
+  }
+
+  function hksSetRunning(on) {
+    HKS.job.running = on;
+    $('hwkSyncStop').hidden = !on;
+    $('hwkSyncRun').disabled = on;
+  }
+
+  async function hksRun() {
+    if (HKS.job.running) return;
+    const from = $('hwkSyncFrom').value.trim();
+    const out = $('hwkSyncOut').value.trim();
+    if (!from) { toast('先填来源目录', 'warn'); return; }
+    const okd = await confirmBox(
+      '同步并上传？',
+      '把来源里新增/更新的作业写进 class/data/hwk/，然后构建 → 自检 → 传热铁盒 + GitHub，'
+      + '最后截一张作业页整页图存到 ' + (out || '桌面\\HWK.tmp.png') + '。',
+    );
+    if (!okd) return;
+    hksWrite(HKS_LS.from, from);
+    hksWrite(HKS_LS.out, out);
+    try {
+      const r = await api('POST', '/api/hwk/sync', {
+        from, out, force: $('hwkSyncForce').checked,
+      });
+      HKS.job.id = r.id;
+      HKS.job.offset = 0;
+      $('hwkSyncLog').textContent = '';
+      $('hwkSyncSteps').replaceChildren();
+      $('hwkSyncMeta').textContent = '已开始…';
+      hksSetRunning(true);
+      hksPoll();
+      HKS.job.timer = setInterval(hksPoll, 600);
+      toast('作业同步已开始', 'ok');
+    } catch (e) {
+      toast('起不来：' + e.message, 'bad');
+    }
+  }
+
+  async function hksPoll() {
+    if (!HKS.job.id) return;
+    try {
+      const r = await api('GET', `/api/jobs/one?id=${encodeURIComponent(HKS.job.id)}&offset=${HKS.job.offset}`);
+      HKS.job.offset = r.log.nextOffset;
+      if (r.log.chunk) {
+        const pre = $('hwkSyncLog');
+        const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+        pre.textContent += r.log.chunk;
+        if (atBottom) pre.scrollTop = pre.scrollHeight;
+      }
+      const job = r.job;
+      const box = $('hwkSyncSteps');
+      box.replaceChildren();
+      (job.steps || []).forEach((st) => {
+        const li = el('li', 'st-' + (st.state || 'pending'));
+        li.appendChild(el('span', 'mark', { pending: '·', start: '▶', ok: '✓', fail: '✗', skipped: '－', stopped: '■' }[st.state] || '·'));
+        li.appendChild(el('span', null, st.label || st.id));
+        if (st.ms) li.appendChild(el('span', 'ms', (st.ms / 1000).toFixed(1) + 's'));
+        box.appendChild(li);
+      });
+      if (!job.steps || !job.steps.length) box.appendChild(el('li', 'st-pending', '（还在准备…）'));
+      const done = (job.steps || []).filter((x) => ['ok', 'fail', 'skipped', 'stopped'].includes(x.state)).length;
+      $('hwkSyncMeta').textContent = `${job.label} · ${job.state} · ${done}/${(job.steps || []).length}`
+        + (job.ms ? ' · ' + (job.ms / 1000).toFixed(1) + 's' : '');
+
+      if (HKS.job.running && job.state !== 'running') {
+        hksSetRunning(false);
+        if (HKS.job.timer) { clearInterval(HKS.job.timer); HKS.job.timer = null; }
+        toast(job.state === 'done' ? '作业同步完成' : `作业同步结束：${job.state}`, job.state === 'done' ? 'ok' : 'bad');
+        await hksLoad(false);
+      }
+      if (job.state !== 'running' && HKS.job.timer) {
+        clearInterval(HKS.job.timer);
+        HKS.job.timer = null;
+        hksSetRunning(false);
+      }
+    } catch (e) {
+      if (HKS.job.timer) { clearInterval(HKS.job.timer); HKS.job.timer = null; }
+      hksSetRunning(false);
+      toast('读日志失败：' + e.message, 'bad');
+    }
+  }
+
+  function initHwkSync() {
+    $('hwkSyncReload').addEventListener('click', hksPlanNow);
+    $('hwkSyncRun').addEventListener('click', hksRun);
+    $('hwkSyncFrom').addEventListener('change', () => hksWrite(HKS_LS.from, $('hwkSyncFrom').value.trim()));
+    $('hwkSyncOut').addEventListener('change', () => hksWrite(HKS_LS.out, $('hwkSyncOut').value.trim()));
+    $('hwkSyncStop').addEventListener('click', async () => {
+      if (!HKS.job.id) return;
+      const okd = await confirmBox('中止这个作业？', '会先给管线发一次 Ctrl+C，1 秒后还没停就强杀进程树（上传已完成的那部分不受影响）。');
+      if (!okd) return;
+      try { await api('POST', '/api/jobs/stop', { id: HKS.job.id }); toast('已请求中止', 'ok'); }
+      catch (e) { toast('中止失败：' + e.message, 'bad'); }
+    });
+  }
+
   /* ═══════════ #14 跨网同步（Gitee 镜像 + 收件箱） ═══════════
      面板只调 /api/sync/**，实现在 sync/lib/**（和 `部署.cmd sync` 同一份）。
      两条规矩：
@@ -3374,7 +3608,7 @@
 
   /* ═══════════ #8 启动 / 路由 / 刷新 ═══════════ */
 
-  const VIEWS = ['write', 'manage', 'preview', 'manifest', 'hwk', 'archive', 'assets', 'deploy', 'sync', 'cloud', 'check', 'compare', 'settings'];
+  const VIEWS = ['write', 'manage', 'preview', 'manifest', 'hwk', 'hwksync', 'archive', 'assets', 'deploy', 'sync', 'cloud', 'check', 'compare', 'settings'];
 
   function setView(name, { focusTab } = {}) {
     if (!VIEWS.includes(name)) name = 'write';
@@ -3394,6 +3628,7 @@
     if (name === 'preview') pvEnter();
     if (name === 'manifest') { refreshManifest(); fillManifestHints(); }
     if (name === 'hwk') hkLoad().catch((e) => toast('读不到作业数据：' + e.message, 'bad'));
+    if (name === 'hwksync') hksLoad(false);
     if (name === 'archive') renderArchive();
     if (name === 'assets') renderAssets();
     if (name === 'deploy') refreshDeploy();
@@ -3511,6 +3746,7 @@
     initPreview();
     initManifest();
     initHwk();
+    initHwkSync();
     initArchive();
     initAssets();
     initDeploy();

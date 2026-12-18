@@ -1,0 +1,51 @@
+{
+  "note": "站点页脚的装机清单。pages = 手写页面（gen-footer 直接写标记区）；generated = 构建时生成的页面（build.mjs 在写盘前注入，别在这里手改产物）；skip = 不装页脚的页面与原因（前缀匹配）。站点里新出现一个 html 而三边都没登记 → gen-footer --check 会报错，逼着做一次决定。",
+  "template": "build/template/footer.html",
+  "css": "jinsuper.rth1.xyz/lib/footer.css",
+  "pages": [
+    "index.html",
+    "404.html",
+    "download.html",
+    "class/index.html",
+    "class/homework.html",
+    "class/classtable.html",
+    "class/english.html",
+    "class/random.html",
+    "class/report.html",
+    "class/charts.html",
+    "class/run.html",
+    "Skills/index.html",
+    "Skills/tools/homework-static.html",
+    "Skills/tools/speedtest.html",
+    "Skills/tools/tiermaker.html",
+    "Skills/tools/test_html_20260919_d04d4f.html",
+    "Skills/idea/moont.html",
+    "Skills/idea/PelicanTest.html",
+    "Skills/idea/tihu.html",
+    "docs/info/index.html",
+    "docs/terms.html"
+  ],
+  "generated": [
+    "p/index.html",
+    "p/docs.html"
+  ],
+  "skip": {
+    "old/": "历史备份页，不对外维护",
+    "web/": "首页旧版本备份",
+    "p/archive/": "归档稿：博客外壳自带页脚；只有控制台「重刷外壳」时才重生成",
+    "p/post/": "文章独立网址：同上，且已在 site.json 的 ignore 里",
+    "p/black.html": "15 字节的占位文件",
+    "p/test/": "临时测试页",
+    "p/viewer.html": "阅读器旧壳（现役的是 p/docs.html）",
+    "Skills/viewer.html": "阅读器旧壳（site.json 里 ignore）",
+    "Skills/docs/": "文档站碎片：被 iframe 引用，不是独立页面",
+    "Skills/standalone/": "同上，碎片页",
+    "skills/standalone/": "同上，碎片页",
+    "docs/sitemap.html": "站点地图小页，不是正文页",
+    "public.html": "空文件（0 字节）",
+    "class/function.html": "全屏 Plot 应用（body overflow:hidden，没有正文底边；页脚会被裁掉）",
+    "Skills/tools/htmlview.html": "全屏 HTML/CSS/JS 编辑器（同上，overflow:hidden）",
+    "class/pick.html": "单文件网页版：要能从 file:// 离线打开、全文不许出现外站链接（test-class-pages 钉着），站点页脚会把外站链接带进去",
+    "class/clocky.html": "计时器小页：从作业页顶栏点开，一屏就是一块表盘，用完就关；挂站点页脚纯属把一屏内容撑长"
+  }
+}

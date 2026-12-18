@@ -38,6 +38,11 @@ const STEP = {
   gh: S('gh', '推 GitHub Pages', 'push-github.mjs'),
   diff: S('diff', '看会提交什么（不推）', 'push-github.mjs', ['--check']),
   serve: S('serve', '本地预览', '.serve.mjs', [], { soft: true }),
+
+  /* 作业同步：一个步骤里跑完「导入 → 部署 → 截图」（build/hwk-sync.mjs）。
+     放成单步是为了让命令行输出和控制台日志都是同一份，不再把
+     apply / deploy / shot 拆成三套状态机。 */
+  hwkSync: S('hwk-sync', '作业同步（导入 → 部署 → 截图）', 'hwk-sync.mjs'),
 };
 
 /** 快速自检（一两秒那几套） */
@@ -54,13 +59,16 @@ export const PIPELINES = {
   diff: [STEP.diff],
   serve: [STEP.serve],
   full: [STEP.build, ...QUICK_CHECK, STEP.prep, STEP.rth, STEP.gh],
+  hwksync: [STEP.hwkSync],
 };
 
 /** 控制台作业允许的管线（白名单，前端不能自由指定脚本） */
-export const JOB_PIPELINES = ['full', 'build', 'quickCheck', 'check', 'prep', 'rth', 'gh', 'diff'];
+export const JOB_PIPELINES = ['full', 'build', 'quickCheck', 'check', 'prep', 'rth', 'gh', 'diff', 'hwksync'];
 
 /** 允许的开关（--no-build 这类），前端只能传这些 */
-export const JOB_FLAGS = ['noBuild', 'noCheck', 'noGh', 'noRetry', 'noVerify'];
+export const JOB_FLAGS = ['noBuild', 'noCheck', 'noGh', 'noRetry', 'noVerify',
+  /* 作业同步：来源 / 截图位置 / 覆盖旧稿 / 跳步 */
+  'from', 'out', 'force', 'noShot', 'noDeploy'];
 
 /**
  * 解析出这次要跑的步骤。
@@ -78,6 +86,15 @@ export function resolveSteps(name, flags = {}) {
   if (flags.noRetry) steps = steps.map((s) => (s.id === 'rth' ? withArgs(s, ['--no-retry']) : s));
   if (flags.noVerify) steps = steps.map((s) => (s.id === 'rth' ? withArgs(s, ['--no-verify']) : s));
   if (flags.port != null) steps = steps.map((s) => (s.id === 'serve' ? withArgs(s, [String(flags.port)]) : s));
+
+  /* 作业同步的开关只挂在那一个步骤上 */
+  const hwkArgs = [];
+  if (flags.from) hwkArgs.push('--from', String(flags.from));
+  if (flags.out) hwkArgs.push('--out', String(flags.out));
+  if (flags.force) hwkArgs.push('--force');
+  if (flags.noShot) hwkArgs.push('--no-shot');
+  if (flags.noDeploy) hwkArgs.push('--no-deploy');
+  if (hwkArgs.length) steps = steps.map((s) => (s.id === 'hwk-sync' ? withArgs(s, hwkArgs) : s));
   return steps;
 }
 

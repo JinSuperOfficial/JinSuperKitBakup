@@ -55,9 +55,19 @@ export function domains() {
   return out;
 }
 
-/** 界面里选域名用（控制台「同步与合并」「对照」两个面板都读它） */
+/**
+ * 界面里选域名用（控制台「同步与合并」「对照」两个面板都读它）。
+ * ★ 外壳站（rth-sites.json 里 `shell: true`，比如作业专用域名）**不列出来** ——
+ *   它只部署一个 index.html，拿整站 dist/ 去跟它比对只会刷一屏假差异。
+ */
 export function domainOptions() {
-  return { domains: domains(), sites: sites().map((s) => s.site) };
+  const all = sites();
+  const list = all.filter((s) => !s.shell);
+  return {
+    domains: list.flatMap((s) => s.domains || []),
+    sites: list.map((s) => s.site),
+    shellSites: all.filter((s) => s.shell).map((s) => s.site),
+  };
 }
 
 function pickDomain(asked) {

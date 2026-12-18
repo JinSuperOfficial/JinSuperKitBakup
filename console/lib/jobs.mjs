@@ -23,13 +23,19 @@ const JOBS_FILE = path.join(stateDir, 'jobs.json');
 const KEEP_JOBS = 30;
 
 /** 允许的管线与开关（前端只能传这些，脚本路径由服务端决定） */
-export const PIPELINES = ['full', 'build', 'quickCheck', 'check', 'prep', 'rth', 'gh', 'diff'];
+export const PIPELINES = ['full', 'build', 'quickCheck', 'check', 'prep', 'rth', 'gh', 'diff', 'hwksync'];
 export const FLAGS = {
   noBuild: '--no-build',
   noCheck: '--no-check',
   noGh: '--no-gh',
   noRetry: '--no-retry',
   noVerify: '--no-verify',
+  /* 作业同步（值型开关：--from <dir> / --out <png>） */
+  from: '--from',
+  out: '--out',
+  force: '--force',
+  noShot: '--no-shot',
+  noDeploy: '--no-deploy',
 };
 
 const PIPELINE_LABEL = {
@@ -41,6 +47,7 @@ const PIPELINE_LABEL = {
   rth: '传热铁盒',
   gh: '推 GitHub Pages',
   diff: '看会提交什么（不推）',
+  hwksync: '作业同步（导入 → 部署 → 截图）',
 };
 
 /* ── 内存态 ── */
@@ -93,7 +100,8 @@ export function pipelineArgv(pipeline, flags = {}) {
       e.status = 400;
       throw e;
     }
-    argv.push(FLAGS[k]);
+    if (typeof v === 'string') argv.push(FLAGS[k], v);
+    else argv.push(FLAGS[k]);
   }
   return argv;
 }

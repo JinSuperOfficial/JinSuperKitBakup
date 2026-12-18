@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -36,7 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebViewCompat
 import xyz.rth1.jinsuper811.AppServices
+import xyz.rth1.jinsuper811.Connectivity
+import xyz.rth1.jinsuper811.rememberIsOnline
 import xyz.rth1.jinsuper811.HomeworkBridge
 import xyz.rth1.jinsuper811.LocalContentHandler
 import xyz.rth1.jinsuper811.MainActivity
@@ -61,12 +65,53 @@ import xyz.rth1.jinsuper811.R
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun SiteWebScreen(services: AppServices) {
+fun SiteWebScreen(
+    services: AppServices,
+    /**
+     * 打开站点里的哪个页面（相对来源根地址）。
+     *
+     * ★ 两个桌面图标就是靠这个区分的（对齐桌面版「同一个 exe + 一个参数」）：
+     *     `811 班级百宝箱` → `/index.html`（站点首页，工具箱/作业/博客都在里面）
+     *     `811 看作业`     → `/class/homework.html`（直达作业页）
+     */
+    path: String = "/class/homework.html",
+    /**
+     * 顶栏标题 —— 底栏那一项的名字（作业 / 班级 / 百宝箱）。
+     *
+     * ★ 名字别改成 `pageTitle` 之类，也别再往里塞网页自己的标题：
+     *   这里要的是**用户在底栏点的那一项**。网页的 `<title>` 是
+     *   「百宝箱 · JinSuper」，直接拿来当标题会和底栏标签重复成两行一样的字。
+     */
+    title: String = "",
+    /** 账号姓名 —— 非空时顶栏右侧显示一枚小标签（「进入时显示小信息」那条要求） */
+    welcomeName: String = "",
+
+    /**
+     * 拼在网址后面的主题参数，例如 `?theme=pink-dark`。
+     *
+     * ★ 为什么用 URL 参数而不是往页面注入 JS 改样式：
+     *   AGENTS.md 有一条硬规矩 —— **不许为了壳层往站点页面注入 DOM / 样式钩子**。
+     *   而 `?theme=` 是站点自己支持的入口（`lib/theme.js` 读它），
+     *   等于「站点的 API」而不是「我们偷偷改它」，两端各守各的边界。
+     */
+    themeQuery: String = "",
+    /**
+     * 是不是当前显示的那一项。
+     *
+     * ★ 底栏切走时**不销毁**这个 WebView（切回来要瞬间恢复、还得停在原来的滚动位置），
+     *   只把它 `onPause()` 掉：省得后台页面继续跑 JS / 动画 / 定时器。
+     *   隐藏是靠外层 `Modifier.alpha(0f)` 做的，不在这里管。
+     */
+    active: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    /* 联网状态 —— 决定 WebView 用哪种缓存模式（见 Connectivity.kt 的说明）。
+       有网：正常拿最新内容并自动进缓存；断网：直接用缓存里那份、不去验证。 */
+    val online by rememberIsOnline()
     val chain = remember { services.settings.chain() }
     var step by remember { mutableStateOf(0) }
     var failed by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("") }
 
     val localHandler = remember { LocalContentHandler(context) }
     val handler = remember { Handler(Looper.getMainLooper()) }
@@ -105,17 +150,15 @@ fun SiteWebScreen(services: AppServices) {
                     advance()
                 }
             }
-            webChromeClient = object : WebChromeClient() {
-                override fun onReceivedTitle(view: WebView?, t: String?) {
-                    title = t.orEmpty()
-                }
-            }
+            /* 只需要一个 WebChromeClient 本体（没有它，页面里的 JS 弹窗之类不生效）。
+               以前这里还有个 onReceivedTitle 把网页标题抓出来当副标题用 ——
+               已删：它和底栏标签重复，副标题改成显示**来源**了。 */
+            webChromeClient = WebChromeClient()
         }
     }
 
     fun loadImpl() {
-        val url = Origins.urlOf(chain[step]).trimEnd('/') + "/class/homework.html"
-        title = ""
+        val url = Origins.urlOf(chain[step]).trimEnd('/') + path + themeQuery
         webView.loadUrl(url)
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({ advance() }, 12_000)
@@ -135,6 +178,31 @@ fun SiteWebScreen(services: AppServices) {
        放在这里（而不是更早）是因为它要用到 webView 和 loadImpl —— 都已经建好了。 */
     advance = { advanceImpl() }
 
+    /* 联网状态一变就切缓存模式。放在 effect 里而不是创建时设一次 ——
+       同学从 WiFi 走到没信号是随时发生的，钉死一种模式必然有一半场景是错的。 */
+    androidx.compose.runtime.LaunchedEffect(online) {
+        webView.settings.cacheMode = Connectivity.cacheModeFor(online)
+    }
+
+    /* 切到别的 tab 就把这一张挂起（省电、省 CPU），切回来再恢复 */
+    androidx.compose.runtime.LaunchedEffect(active) {
+        if (active) webView.onResume() else webView.onPause()
+    }
+
+    /* 主题参数变了（换了账号性别，或系统明暗切换）→ 重新加载一次让新主题生效。
+       ★ 首次进来那次不在这里做（交给下面的 DisposableEffect），
+         否则会连着加载两遍 —— 第一遍还没画完就被第二遍打断。 */
+    var lastTheme by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(themeQuery) {
+        if (lastTheme == null) lastTheme = themeQuery
+        else if (lastTheme != themeQuery) {
+            lastTheme = themeQuery
+            step = 0
+            failed = false
+            loadImpl()
+        }
+    }
+
     DisposableEffect(Unit) {
         /* 只在进来时加载一次（外面是 composable，重组不该重新拉页面） */
         loadImpl()
@@ -149,14 +217,20 @@ fun SiteWebScreen(services: AppServices) {
         if (webView.canGoBack()) webView.goBack() else goHome(context)
     }
 
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+    Surface(color = MaterialTheme.colorScheme.background, modifier = modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
+            /* 标题 = 底栏那一项的名字（作业 / 班级 / 百宝箱）；
+               副标题 = **当前用的是哪个来源**（主站 / 热铁盒 / 离线副本）。
+               ★ 别再拿网页自己的标题当副标题 —— 那会和标题撞成一样的两行
+                 （「百宝箱 · JinSuper」重复两遍），真机上很难看。 */
             ShellTopBar(
-                title = context.getString(R.string.view_title),
-                subtitle = title.ifBlank { sourceLabel(chain[step]) },
+                title = title,
+                subtitle = sourceLabel(chain[step]),
             ) {
-                TopBarAction(context.getString(R.string.open_edit)) { openEditor(context, services) }
-                TopBarAction(context.getString(R.string.open_settings)) { openSettings(context) }
+                /* ★ 右上角只放「欢迎 XXX」那一枚小标签。
+                   原来那两枚（录作业 / 设置）已经搬进「我的」——
+                   底栏导航的应用不该在顶栏再挂一份同样的入口。 */
+                WelcomeChip(welcomeName)
             }
 
             Box(Modifier.weight(1f)) {
@@ -175,6 +249,41 @@ fun SiteWebScreen(services: AppServices) {
         }
     }
 }
+
+/* ═══════════════ 编辑器桥的 Promise 兼容层 ═══════════════ */
+
+/** 编辑器那一屏的日志标签（真机排障用：`adb logcat -s JinSuper811-Editor`） */
+private const val TAG_EDITOR = "JinSuper811-Editor"
+
+/** 这份注入只对作业编辑器那几个文件生效 */
+private const val HWK_UI_PATH_FILTER = "${LocalContentHandler.HWK_UI_PREFIX}/*"
+
+/**
+ * 把同步的 `window.hwk` 包成 Promise 的注入脚本。
+ *
+ * 与桌面版那个 preload 脚本（`ipcRenderer.invoke()`）对齐 ——
+ * 页面只认「返回 thenable」这一种语义，两端的桥必须长得一样。
+ * 详见 `EditorWebScreen` 里那段长注释。
+ */
+private const val PROMISE_BRIDGE_SHIM = """
+(function () {
+  var raw = window.hwk;
+  if (!raw || raw.__promiseShim) return;
+  function wrap(method) {
+    return function (name, payload) {
+      return new Promise(function (resolve, reject) {
+        try { resolve(JSON.parse(raw[method](name, payload))); }
+        catch (e) { reject(e); }
+      });
+    };
+  }
+  window.hwk = {
+    __promiseShim: true,
+    action: wrap('action'),
+    getState: function () { return wrap('action')('list', null); }
+  };
+})();
+"""
 
 /**
  * 「录作业」：加载**本机**的编辑器界面。
@@ -205,6 +314,41 @@ fun EditorWebScreen(services: AppServices, onBack: () -> Unit) {
             /* 桥只暴露这两个方法名（和 desktop/src/ui/hwk-preload.js 的 contextBridge 一样）。
                页面是**本机 assets**，不是站点页面 —— 所以这里加接口是安全的。 */
             addJavascriptInterface(bridge, "hwk")
+
+            /* ══════════════════════════════════════════════════════════════
+               ★★ 必须给页面一个「thenable」的桥 —— 不注入这段，编辑器整页空白 ★★
+               ══════════════════════════════════════════════════════════════
+               页面 `hwk.js` 是**两端共用**的同一份文件，它这样用桥：
+
+                   act('list').then(function (res) { … }).catch(…)
+
+               也就是说它要的是 **Promise**。而两端的桥根本不是同一种东西：
+
+                   桌面版  ipcRenderer.invoke(...)          → 真 Promise ✓
+                   安卓版  @JavascriptInterface 方法        → **同步返回 String** ✗
+
+               字符串没有 `.then`，于是 `act('list').then(...)` 抛
+               `TypeError: ... .then is not a function`。更糟的是它是**同步抛**的，
+               所以连页面末尾那个 `.catch()` 都接不住 —— 启动流程整段中断，
+               页面只剩静态外壳：标题栏在、正文全空白、顶栏还显示「本机 0 天作业」。
+               （真机复现过，就是这个现象。）
+
+               ★ 为什么用「注入」而不是改页面、也不是加一个安卓专用副本：
+                 · 页面不许改 —— 它和桌面版共用一份（一个字节不改是同一条约定）；
+                 · 也不该为安卓再拷一份 hwk.js —— 那就变成两份会各自漂移的实现。
+               所以把差异挡在**边界**上：这里包一层，让页面看到的东西和桌面版一致。
+
+               ★ 用 `addDocumentStartJavaScript`（而不是 `onPageStarted` 里
+                 `evaluateJavascript`）：前者保证在页面**自己的脚本之前**执行，
+                 后者会和页面脚本抢跑道，慢一点就白屏。
+               ★ `hook` 只在桥上包一层，不动 `window.hwk.getState` 的原名 ——
+                 页面和契约测试都认这两名字。 */
+            WebViewCompat.addDocumentStartJavaScript(
+                this,
+                PROMISE_BRIDGE_SHIM,
+                setOf("${Origins.LOCAL_BASE}/$HWK_UI_PATH_FILTER"),
+            )
+            Log.i(TAG_EDITOR, "编辑器桥已注入 Promise 兼容层（对齐桌面的 invoke 语义）")
         }
     }
 
@@ -224,8 +368,10 @@ fun EditorWebScreen(services: AppServices, onBack: () -> Unit) {
                 title = context.getString(R.string.edit_title),
                 subtitle = services.hwkStore.stats(),
             ) {
-                TopBarAction(context.getString(R.string.open_view)) { onBack() }
-                TopBarAction(context.getString(R.string.open_settings)) { openSettings(context) }
+                /* 编辑模式是**从「我的」进来的**，这里只需要一个「回去」。
+                   原来还挂着一枚「设置」—— 那是「从看作业跳过来」时代的遗留，
+                   留着会造成「设置 → 录作业 → 设置 → 录作业」来回绕。 */
+                TopBarAction(context.getString(R.string.open_view), filled = true) { onBack() }
             }
             AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
         }
@@ -234,18 +380,7 @@ fun EditorWebScreen(services: AppServices, onBack: () -> Unit) {
 
 /* ═══════════════ 小工具 ═══════════════ */
 
-private fun openSettings(context: android.content.Context) {
-    context.startActivity(
-        Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_SYNC),
-    )
-}
 
-private fun openEditor(context: android.content.Context, services: AppServices) {
-    /* 编辑模式必须先过密码门：这里只跳转，验证在 MainActivity 里做
-       （没过就 finish，不留半截状态）。 */
-    val i = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_EDIT)
-    context.startActivity(i)
-}
 
 private fun goHome(context: android.content.Context) {
     val i = Intent(Intent.ACTION_MAIN)

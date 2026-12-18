@@ -58,8 +58,10 @@ test('热铁盒步骤带 --no-github（否则 deploy.mjs 会自己再推一次 G
 });
 
 test('控制台白名单只放开已知管线与开关', () => {
-  assert.deepEqual(JOB_PIPELINES.slice().sort(), ['build', 'check', 'diff', 'full', 'gh', 'prep', 'quickCheck', 'rth']);
-  assert.deepEqual(JOB_FLAGS, ['noBuild', 'noCheck', 'noGh', 'noRetry', 'noVerify']);
+  assert.deepEqual(JOB_PIPELINES.slice().sort(), ['build', 'check', 'diff', 'full', 'gh', 'hwksync', 'prep', 'quickCheck', 'rth']);
+  assert.deepEqual(JOB_FLAGS, ['noBuild', 'noCheck', 'noGh', 'noRetry', 'noVerify',
+    /* hwksync 那套：来源 / 截图位置 / 覆盖 / 跳步 */
+    'from', 'out', 'force', 'noShot', 'noDeploy']);
 });
 
 test('diff 管线 = push-github --check（只看不推）', () => {

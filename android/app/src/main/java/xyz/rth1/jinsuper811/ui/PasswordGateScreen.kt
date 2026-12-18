@@ -116,12 +116,14 @@ fun PasswordGateScreen(onPass: () -> Unit, onCancel: () -> Unit) {
                 Text("算了，只看作业")
             }
 
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = "这里只拦得住同学。想改密码就改 PasswordGate.kt 里的常量，重打一个 APK。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            /* ★ 这里原来有一行说明，2026-10-16 按用户要求删掉了，别再手贱加回来：
+               原文是「这里只拦得住同学。想改密码就改 PasswordGate.kt 里的常量，重打一个 APK」，
+               两个毛病：
+                 · 此地无银三百两 —— 门还没进就先声明「这锁很弱」；
+                 · **直接把改密码的位置写在门面上**（文件名 + 改法），
+                   等于给想看的人一份操作指引。
+               这道门的定位（弱口令、只防同学）写在 PasswordGate.kt 的注释里就够了 ——
+               那是给维护者看的，不是给站在门口的人看的。 */
         }
     }
 }

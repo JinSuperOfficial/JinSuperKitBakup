@@ -152,8 +152,15 @@ console.log('\n── A4. 迁移脚本幂等 ──');
 }
 
 /* ═══════════════════════ jsdom 引导 ═══════════════════════ */
-/** 用 jsdom 跑作业页；fetchPlan(url) 决定每个请求怎么答 */
-function boot({ fetchPlan, withFetch = true, beforeParse } = {}) {
+/**
+ * 用 jsdom 跑作业页；fetchPlan(url) 决定每个请求怎么答。
+ *
+ * @param {object} [o]
+ *   url   页面地址（默认 http://127.0.0.1:8123/class/homework.html）——
+ *         测 `?skin=deepseek&layout=two` 这种 URL 参数时换一个
+ *   seed  先塞进 localStorage 的键值（测"记住偏好"用；必须在页面脚本跑之前）
+ */
+function boot({ fetchPlan, withFetch = true, beforeParse, url, seed } = {}) {
   const errors = [], logs = [], reqs = [];
   let inflight = 0, maxInflight = 0;
   const vc = new VirtualConsole();
@@ -167,7 +174,7 @@ function boot({ fetchPlan, withFetch = true, beforeParse } = {}) {
   vc.on('log', (...a) => logs.push(a.join(' ')));
 
   const dom = new JSDOM(HTML, {
-    url: 'http://127.0.0.1:8123/' + PAGE_REL,
+    url: url || 'http://127.0.0.1:8123/' + PAGE_REL,
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     virtualConsole: vc,
@@ -176,6 +183,9 @@ function boot({ fetchPlan, withFetch = true, beforeParse } = {}) {
       w.CSS = { supports: () => false };
       w.IntersectionObserver = class { constructor(cb) { this.cb = cb; } observe(el) { this.cb([{ target: el, isIntersecting: true }], this); } unobserve() {} disconnect() {} };
       w.ResizeObserver = class { constructor() {} observe() {} disconnect() {} };
+      if (seed) {
+        try { for (const k of Object.keys(seed)) w.localStorage.setItem(k, seed[k]); } catch (e) { /* 忽略 */ }
+      }
       if (beforeParse) beforeParse(w);
       if (!withFetch) { try { delete w.fetch; } catch (e) { w.fetch = undefined; } return; }
       w.fetch = (url, opt) => new Promise((resolve, reject) => {
@@ -186,7 +196,7 @@ function boot({ fetchPlan, withFetch = true, beforeParse } = {}) {
           if (signal.aborted) return reject(new Error('AbortError'));
           signal.addEventListener('abort', () => reject(new Error('AbortError')));
         }
-        const plan = fetchPlan ? fetchPlan(u) : { ok: false, status: 404, body: '' };
+        const plan = fetchPlan ? fetchPlan(u, opt) : { ok: false, status: 404, body: '' };
         inflight++;
         if (inflight > maxInflight) maxInflight = inflight;
         setTimeout(() => {
@@ -711,6 +721,398 @@ console.log('\n── E1. 控制台 / CI 那条链接上了没有 ──');
   check('构建步骤会重建作业清单（手拷一份文件也能被收进目录）', /hwk-index\.mjs/.test(build));
   const verify = fs.readFileSync(path.join(PROJECT, 'build/verify-manifests.mjs'), 'utf8');
   check('自检里查作业清单新不新鲜', /buildHwkIndex/.test(verify));
+}
+
+/* ═══════════════════════ F. 外观皮肤 / 布局 / 截图 ═══════════════════════
+   这三件都是"纯前端观感"的活，jsdom 不算布局，所以这里钉的是**能静态查证的东西**：
+     · 默认状态（没有皮肤、没有布局）+ 三个新按钮与文案
+     · ?skin= / ?layout= 走 URL 参数（这次加载有效、不写盘）
+     · localStorage 里的偏好会被记住，按钮点了会同步属性 + 存储 + 文案
+     · 双栏的 CSS 形状（两列网格 + 手机上压回单栏）
+     · 截图的降级：不支持 blob URL 时给一句话，不抛异常
+     · DeepSeek 皮肤的颜色对比度（正文 ≥ 4.5:1，含色调斜坡的三个档位）
+   =============================================================== */
+
+const CSS_TEXT = [...HTML.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
+
+/** 取某个选择器后面那一对花括号里的内容（这几个 token 块里没有嵌套花括号） */
+function cssBlockOf(selector) {
+  /* 选择器和 { 之间可能有空格（页面重排过格式），别钉死 */
+  const re = new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{');
+  const m = re.exec(CSS_TEXT);
+  if (!m) return '';
+  const at = m.index;
+  let i = at + m[0].length;
+  let depth = 1;
+  const start = i;
+  for (; i < CSS_TEXT.length; i++) {
+    if (CSS_TEXT[i] === '{') depth++;
+    else if (CSS_TEXT[i] === '}') {
+      depth--;
+      if (depth === 0) return CSS_TEXT.slice(start, i);
+    }
+  }
+  return '';
+}
+
+/** 块里的自定义属性 → { name: value } */
+function cssTokens(block) {
+  const out = {};
+  for (const m of block.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+
+function hexToRgb(hex) {
+  const h = String(hex).trim().replace(/^#/, '');
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return null;
+  return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
+}
+
+function relLum(rgb) {
+  const lin = rgb.map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+function contrastOf(a, b) {
+  const la = relLum(hexToRgb(a));
+  const lb = relLum(hexToRgb(b));
+  const hi = Math.max(la, lb), lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** HSL（不带 alpha）→ #RRGGBB：专门用来验 applyTint() 算出来的 --tint-text */
+function hslToHex(h, s, l) {
+  const H = ((((h % 360) + 360) % 360) / 360);
+  const S = s / 100, L = l / 100;
+  if (S === 0) {
+    const v = Math.round(L * 255).toString(16).padStart(2, '0');
+    return '#' + v + v + v;
+  }
+  const q = L < 0.5 ? L * (1 + S) : L + S - L * S;
+  const p = 2 * L - q;
+  const hue2rgb = (t) => {
+    let x = t;
+    if (x < 0) x += 1;
+    if (x > 1) x -= 1;
+    if (x < 1 / 6) return p + (q - p) * 6 * x;
+    if (x < 1 / 2) return q;
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+    return p;
+  };
+  const toHex = (v) => Math.round(v * 255).toString(16).padStart(2, '0');
+  return '#' + toHex(hue2rgb(H + 1 / 3)) + toHex(hue2rgb(H)) + toHex(hue2rgb(H - 1 / 3));
+}
+
+const SKIN_LIGHT_SEL = ':root[data-hw-skin="deepseek"]';
+const SKIN_DARK_SEL = ':root[data-hw-skin="deepseek"][data-appearance="dark"]';
+
+console.log('\n── F1. 默认状态与三个新按钮 ──');
+{
+  const A = boot({ fetchPlan: (u) => serveFile(u.replace(/^\//, '')) });
+  await wait(600);
+  const win = A.win, doc = A.doc;
+  const root = doc.documentElement;
+  check('默认没有皮肤属性（还是纸感外观）', root.getAttribute('data-hw-skin') === null);
+  check('默认没有布局属性（单栏）', root.getAttribute('data-hw-layout') === null);
+  check('外观按钮在、文案是「现在的」',
+    !!doc.getElementById('skinBtn') && doc.getElementById('skinBtnText').textContent === '外观：现在的');
+  check('布局按钮在、文案是「布局：单栏」',
+    !!doc.getElementById('layoutBtn') && doc.getElementById('layoutBtnText').textContent === '布局：单栏');
+  check('截图按钮在', !!doc.getElementById('shotBtn'));
+  check('两个开关标了 data-keep-open（手机上点完不收面板）',
+    doc.getElementById('skinBtn').hasAttribute('data-keep-open') &&
+    doc.getElementById('layoutBtn').hasAttribute('data-keep-open'));
+  check('提示条是 aria-live 的 role=status',
+    !!doc.getElementById('toast') && doc.getElementById('toast').getAttribute('role') === 'status' &&
+    doc.getElementById('toast').getAttribute('aria-live') === 'polite');
+  check('主页照常（科目行还在）', qa(win, 'tbody tr[data-subject]').length > 0);
+  check('F1 页面无报错', A.errors.length === 0, A.errors.join(' | ') || '干净');
+}
+
+console.log('\n── F2. 记住偏好（localStorage） ──');
+{
+  const A = boot({
+    fetchPlan: (u) => serveFile(u.replace(/^\//, '')),
+    seed: { 'hw.skin': 'deepseek', 'hw.layout': 'two' },
+  });
+  await wait(600);
+  const root = A.doc.documentElement;
+  check('预置 hw.skin 后 <html> 带上了皮肤', root.getAttribute('data-hw-skin') === 'deepseek');
+  check('预置 hw.layout 后 <html> 带上了双栏', root.getAttribute('data-hw-layout') === 'two');
+  check('按钮文案跟着变',
+    A.doc.getElementById('skinBtnText').textContent === '外观：DeepSeek' &&
+    A.doc.getElementById('layoutBtnText').textContent === '布局：双栏');
+  check('aria-pressed 跟着变',
+    A.doc.getElementById('skinBtn').getAttribute('aria-pressed') === 'true' &&
+    A.doc.getElementById('layoutBtn').getAttribute('aria-pressed') === 'true');
+}
+
+console.log('\n── F3. URL 参数（本次加载有效、不写盘） ──');
+{
+  const A = boot({
+    url: 'http://127.0.0.1:8123/' + PAGE_REL + '?skin=deepseek&layout=two',
+    fetchPlan: (u) => serveFile(u.replace(/^\//, '')),
+  });
+  await wait(600);
+  const root = A.doc.documentElement;
+  check('?skin=deepseek 生效', root.getAttribute('data-hw-skin') === 'deepseek');
+  check('?layout=two 生效', root.getAttribute('data-hw-layout') === 'two');
+  let storedSkin = 'x', storedLayout = 'x';
+  try { storedSkin = A.win.localStorage.getItem('hw.skin'); storedLayout = A.win.localStorage.getItem('hw.layout'); } catch (e) {}
+  check('URL 参数不写进 localStorage（只对这次加载有效）',
+    storedSkin === null && storedLayout === null);
+}
+
+console.log('\n── F4. 点按钮切换（属性 + 存储 + 文案） ──');
+{
+  const A = boot({ fetchPlan: (u) => serveFile(u.replace(/^\//, '')) });
+  await wait(600);
+  const win = A.win, doc = A.doc;
+  const root = doc.documentElement;
+  doc.getElementById('skinBtn').click();
+  check('点外观：属性开了 + 存进 hw.skin + 文案变了',
+    root.getAttribute('data-hw-skin') === 'deepseek' &&
+    win.localStorage.getItem('hw.skin') === 'deepseek' &&
+    doc.getElementById('skinBtnText').textContent === '外观：DeepSeek');
+  doc.getElementById('skinBtn').click();
+  check('再点一下：属性摘掉 + 存储清掉 + 文案回来',
+    root.getAttribute('data-hw-skin') === null &&
+    win.localStorage.getItem('hw.skin') === null &&
+    doc.getElementById('skinBtnText').textContent === '外观：现在的');
+
+  doc.getElementById('layoutBtn').click();
+  check('点布局：属性开了 + 存进 hw.layout + 文案变了',
+    root.getAttribute('data-hw-layout') === 'two' &&
+    win.localStorage.getItem('hw.layout') === 'two' &&
+    doc.getElementById('layoutBtnText').textContent === '布局：双栏');
+  doc.getElementById('layoutBtn').click();
+  check('再点一下回到单栏',
+    root.getAttribute('data-hw-layout') === null &&
+    win.localStorage.getItem('hw.layout') === null);
+}
+
+console.log('\n── F5. 一键截图（jsdom 没有 canvas，走降级） ──');
+{
+  const A = boot({ fetchPlan: (u) => serveFile(u.replace(/^\//, '')) });
+  await wait(600);
+  const btn = A.doc.getElementById('shotBtn');
+  btn.click();
+  await wait(200);
+  const toastEl = A.doc.getElementById('toast');
+  check('截图失败时给出一句话（不静默、不抛异常）',
+    toastEl.classList.contains('show') && /截图/.test(toastEl.textContent), toastEl.textContent || '（空）');
+  check('按钮没有卡在 disabled', btn.disabled === false);
+  /* jsdom 的 getContext('2d') 会抛 "Not implemented" 的 jsdomError —— 那是环境限制，
+     不是页面报错；除它以外不许有别的错。 */
+  const realErrors = A.errors.filter((m) => !/Not implemented/i.test(m));
+  check('降级时除了 jsdom 的 canvas 限制之外没有别的错误',
+    realErrors.length === 0, realErrors.join(' | ') || '干净');
+}
+
+console.log('\n── F6. DeepSeek 皮肤的对比度（正文 ≥ 4.5:1） ──');
+{
+  const light = cssTokens(cssBlockOf(SKIN_LIGHT_SEL));
+  const dark = cssTokens(cssBlockOf(SKIN_DARK_SEL));
+  check('两套 token 都读到了', Object.keys(light).length > 20 && Object.keys(dark).length > 20,
+    '亮 ' + Object.keys(light).length + ' 个 / 暗 ' + Object.keys(dark).length + ' 个');
+
+  const pairs = [
+    ['亮：正文 ink / 纸 paper', light.ink, light.paper],
+    ['亮：次要文字 ink-soft / paper', light['ink-soft'], light.paper],
+    ['亮：表头 oak / thead-bg', light.oak, light['thead-bg']],
+    ['亮：页脚 foot-text / bg', light['foot-text'], light.bg],
+    ['亮：白字 / 主按钮 cta-bg', '#FFFFFF', light['cta-bg']],
+    ['暗：正文 ink / paper', dark.ink, dark.paper],
+    ['暗：次要文字 ink-soft / paper', dark['ink-soft'], dark.paper],
+    ['暗：白字 / 主按钮 cta-bg', '#FFFFFF', dark['cta-bg']],
+  ];
+  for (const [name, fg, bg] of pairs) {
+    const ratio = contrastOf(fg, bg);
+    check(name + ' ≥ 4.5:1', ratio >= 4.5, ratio.toFixed(2) + ':1');
+  }
+
+  /* 色调斜坡：applyTint() 会按完成度重写 --tint-text（进度徽章 / 按钮文字都吃它）。
+     这里把同一套公式抄一遍，验 0% / 50% / 100% 三档对纸色的对比度。 */
+  const ramp = { H0: 226, H1: 222, S0: 34, S1: 86, L0: 58, L1: 52 };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  for (const mode of ['亮', '暗']) {
+    const paper = mode === '亮' ? light.paper : dark.paper;
+    const darkish = mode === '暗';
+    for (const t of [0, 0.5, 1]) {
+      const ts = darkish ? lerp(24, 90, t) : lerp(8, 58, t);
+      const tl = darkish ? lerp(74, 78, t) : lerp(34, 38, t);
+      const fg = hslToHex(lerp(ramp.H0, ramp.H1, t), ts, tl);
+      const ratio = contrastOf(fg, paper);
+      check(mode + '：完成度 ' + Math.round(t * 100) + '% 的 --tint-text ≥ 4.5:1',
+        ratio >= 4.5, fg + ' → ' + ratio.toFixed(2) + ':1');
+    }
+  }
+}
+
+console.log('\n── F7. 布局 / 截图的 CSS 形状 ──');
+{
+  check('双栏：tbody 变成两列网格',
+    /:root\[data-hw-layout="two"\] tbody\{[^}]*display:grid/.test(CSS_TEXT) &&
+    /:root\[data-hw-layout="two"\] tbody\{[^}]*grid-template-columns:repeat\(2/.test(CSS_TEXT));
+  check('双栏：每行(科目)是一张卡片（有边框和圆角）',
+    /:root\[data-hw-layout="two"\] tbody tr\{[^}]*border-radius:var\(--radius-card\)/.test(CSS_TEXT));
+  check('双栏：双栏下藏掉科目刻度（两行同顶会叠）',
+    /:root\[data-hw-layout="two"\] \.rail-mark\{\s*display:none/.test(CSS_TEXT));
+  const mobile = CSS_TEXT.slice(CSS_TEXT.indexOf('@media (max-width:767px)'));
+  check('手机档：双栏压回单栏',
+    /:root\[data-hw-layout="two"\] tbody\{\s*display:block/.test(mobile));
+  check('提示条给 iPhone 的 home 条留了位（safe-area-inset-bottom）',
+    /\.toast\{[^}]*env\(safe-area-inset-bottom/.test(CSS_TEXT));
+  /* 2026-11 的 Chromium 把「含 foreignObject 的 SVG」判成非干净来源，
+     画进 canvas 后再 toBlob 会抛 Tainted canvases —— 所以改成 Canvas 2D 现画。 */
+  check('截图用 Canvas 2D 现画 + toBlob(\'image/png\')（不引第三方库）',
+    /getContext\('2d'\)/.test(HTML) && /toBlob\(/.test(HTML) && /image\/png/.test(HTML) &&
+    !/'<svg xmlns/.test(HTML) &&                      /* 不再拼 SVG 字符串当图源 */
+    !/<script[^>]+src=["']https?:/i.test(HTML));
+}
+
+/* ═══════════════════════ F8. 留言板（云函数 + 三端降级） ═══════════════════════ */
+/* 口径：热铁盒上 .php 真执行 → 云端；GitHub Pages 把 .php 当源码返回、桌面/安卓离线副本
+   直接 404 → 本机。所以这里两种都跑一遍：拿不到 JSON 时页面必须掰成「本机」而不是报错。 */
+console.log('\n── F8. 留言板 ──');
+{
+  check('留言板区块在（标题 / 状态 / 名单 / 输入 / 发送）',
+    !!HTML.match(/id="msgCard"/) && !!HTML.match(/id="msgState"/) &&
+    !!HTML.match(/id="msgName"/) && !!HTML.match(/id="msgText"/) && !!HTML.match(/id="msgSend"/));
+  check('留言按钮在，且不是 data-keep-open（点完收起手机面板）',
+    /id="msgBtn"/.test(HTML) && !/id="msgBtn"[^>]*data-keep-open/.test(HTML));
+  check('输入上限 120（maxlength）+ 状态区是 aria-live',
+    /id="msgText"[^>]*maxlength="120"/.test(HTML) &&
+    /id="msgState"[^>]*aria-live="polite"/.test(HTML));
+  check('CSS 有留言板那套（.msg / .msg-state / .msg-item）',
+    /\.msg\{/.test(CSS_TEXT) && /\.msg-state\{/.test(CSS_TEXT) && /\.msg-item\{/.test(CSS_TEXT));
+  const mobileCss = CSS_TEXT.slice(CSS_TEXT.indexOf('@media (max-width:767px)'));
+  check('手机档：选择器 / 输入框 / 按钮都 ≥48px',
+    /\.msg select\{[^}]*min-height:48px/.test(mobileCss) &&
+    /\.msg textarea\{[^}]*min-height:88px/.test(mobileCss) &&
+    /\.msg-btn\{[^}]*min-height:48px/.test(mobileCss));
+  check('留言正文用 textContent 写，不拼 innerHTML',
+    /tx\.textContent\s*=\s*m\.t/.test(HTML) && /nm\.textContent\s*=\s*m\.n/.test(HTML));
+  check('三个来源都探一遍（相对 / 绝对 / 根）',
+    /'\.\/data\/msg-api\.php'/.test(HTML) && /'\/class\/data\/msg-api\.php'/.test(HTML) &&
+    /'\.\/data\/roster\.json'/.test(HTML) && /'\/class\/data\/roster\.json'/.test(HTML));
+}
+
+console.log('\n── F8b. 本机模式（GitHub Pages / 离线副本：.php 不是 JSON） ──');
+{
+  const A = boot({ fetchPlan: (u) => serveFile(u.replace(/^\//, '')), beforeParse(w){ w.confirm = () => true; } });
+  await wait(700);
+  const win = A.win, doc = A.doc;
+  const stateEl = doc.getElementById('msgState');
+
+  check('F8b 页面无报错', A.errors.length === 0, A.errors.join(' | ') || '干净');
+  check('拿不到合法 JSON → 状态是「本机」', stateEl.getAttribute('data-mode') === 'local', stateEl.textContent);
+  check('三条 msg-api 路径都试过（最后才认命）',
+    A.reqs.filter((u) => u.indexOf('msg-api.php') !== -1).length >= 2,
+    A.reqs.filter((u) => u.indexOf('msg-api.php') !== -1).join(' , '));
+  check('名单填进选择器（51 人 + 一个「选择名字」）',
+    doc.querySelectorAll('#msgName option').length === 52,
+    doc.querySelectorAll('#msgName option').length + ' 个 option');
+  check('提示写清了「只在这个浏览器里」',
+    /只存在这个浏览器里/.test(doc.getElementById('msgHint').textContent));
+
+  const sel = doc.getElementById('msgName');
+  sel.value = '曾慕妍';
+  sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  const ta = doc.getElementById('msgText');
+  ta.value = '数学第 3 题我也不会';
+  ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+  check('选了人 + 有内容 → 发送按钮可用', doc.getElementById('msgSend').disabled === false);
+  check('字数计到 11 / 120', doc.getElementById('msgCount').textContent === '11 / 120');
+  check('选的人记住了（hw.who）', win.localStorage.getItem('hw.who') === '曾慕妍');
+
+  doc.getElementById('msgForm').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(80);
+
+  const rows = qa(win, '#msgList .msg-item');
+  check('本机留言画出来了', rows.length === 1, rows.length + ' 条');
+  check('名字 / 正文都对',
+    rows[0] && rows[0].querySelector('.msg-nm').textContent === '曾慕妍' &&
+    rows[0].querySelector('.msg-tx').textContent === '数学第 3 题我也不会');
+  const keys = Object.keys(win.localStorage).filter((k) => k.indexOf('hw.msg.local.') === 0);
+  check('落进 localStorage（按这一天）', keys.length === 1, keys.join(' , '));
+  check('发完清空输入框并把按钮复原',
+    doc.getElementById('msgText').value === '' && doc.getElementById('msgSend').disabled === true);
+  check('底部那条写「只在本机」', /只在本机/.test(doc.getElementById('msgFoot').textContent));
+
+  /* 金旭 = 唯一能删的人；选中他才出现口令框和每条的「删除」 */
+  sel.value = '金旭';
+  sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  check('选中「金旭」后冒出口令框', doc.getElementById('msgToken').hidden === false);
+  check('每条留言多出一个「删除」', qa(win, '#msgList .msg-del').length === 1);
+
+  const del = qa(win, '#msgList .msg-del')[0];
+  del.dispatchEvent(new win.Event('click', { bubbles: true }));
+  await wait(80);
+  check('没填口令时不删（先提示）', qa(win, '#msgList .msg-item').length === 1);
+
+  doc.getElementById('msgToken').value = '114514';
+  qa(win, '#msgList .msg-del')[0].dispatchEvent(new win.Event('click', { bubbles: true }));
+  await wait(80);
+  check('本机留言删掉了', qa(win, '#msgList .msg-item').length === 0);
+  check('localStorage 里也清了',
+    JSON.parse(win.localStorage.getItem('hw.msg.local.' + Object.keys(win.localStorage)
+      .filter((k) => k.indexOf('hw.msg.local.') === 0)[0].replace('hw.msg.local.', '')) || '[]').length === 0);
+}
+
+console.log('\n── F8c. 云端模式（热铁盒：PHP 回 JSON） ──');
+{
+  const store = [];
+  const posts = [];
+  const A = boot({
+    beforeParse(w) { w.confirm = () => true; },
+    fetchPlan(u, opt) {
+      if (u.indexOf('msg-api.php') !== -1) {
+        let req = {};
+        try { req = JSON.parse((opt && opt.body) || '{}'); } catch (e) {}
+        if (req.action === 'post') {
+          posts.push(req);
+          store.unshift({ id: 'm-2026-11-06-00000000001-abcdef', n: req.name, t: req.text, at: '2026-11-06T12:00:00+08:00' });
+        }
+        return {
+          ok: true, status: 200,
+          body: JSON.stringify({
+            ok: true, mode: 'cloud', date: '2026-11-06', items: store.slice(), total: store.length,
+            roster: true, limits: { text: 160, cooldown: 20, dayCap: 40 },
+          }),
+        };
+      }
+      return serveFile(u.replace(/^\.\//, '').replace(/^\//, ''));
+    },
+  });
+  await wait(700);
+  const win = A.win, doc = A.doc;
+
+  check('F8c 页面无报错', A.errors.length === 0, A.errors.join(' | ') || '干净');
+  check('拿到 JSON → 状态是「云端」', doc.getElementById('msgState').getAttribute('data-mode') === 'cloud',
+    doc.getElementById('msgState').textContent);
+
+  const sel = doc.getElementById('msgName');
+  sel.value = '金旭';
+  sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  const ta = doc.getElementById('msgText');
+  ta.value = '这条走云端';
+  ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+  doc.getElementById('msgForm').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(150);
+
+  check('POST 里带上了 action / name / text / date',
+    posts.length === 1 && posts[0].action === 'post' && posts[0].name === '金旭' &&
+    posts[0].text === '这条走云端' && /^\d{4}-\d{2}-\d{2}$/.test(String(posts[0].date)),
+    JSON.stringify(posts[0] || null));
+  check('服务端回的那条画到了列表里',
+    qa(win, '#msgList .msg-item').length === 1 &&
+    qa(win, '#msgList .msg-tx')[0].textContent === '这条走云端');
+  check('云端留言不写「本机」那份',
+    !Object.keys(win.localStorage).some((k) => k.indexOf('hw.msg.local.') === 0));
+  check('云端模式下选中「金旭」也有「删除」（口令在服务端校验）',
+    qa(win, '#msgList .msg-del').length === 1);
 }
 
 console.log('\n合计 ' + (pass + fail) + ' 项：通过 ' + pass + '，失败 ' + fail + (warn ? '，提示 ' + warn : ''));

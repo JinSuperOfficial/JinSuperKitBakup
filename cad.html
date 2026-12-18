@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>升级建议 · 811 站点（勾选 + 备注 → 生成 JSON）</title>
+<!--
+  这是「给本人看的」升级清单，**不进站点、不上线**：
+  放在仓库根目录（不是 jinsuper.rth1.xyz/ 里），prep-deploy 不会把它打进 dist/。
+  单个 HTML、零外部依赖（无 CDN / 无外部字体 / 无 base64），双击就能用，
+  file:// 下也能读写备注（localStorage 失败时静默降级，只是记不住）。
+
+  用法：勾想要的功能 → 每项下面写备注 → 右下「生成 JSON」→ 复制 → 贴回对话。
+  结构：GROUPS（分组）/ ITEMS（每一条建议）/ 两个渲染函数 + 一个 JSON 导出。
+  改内容只动 ITEMS 数组，别动渲染逻辑。
+-->
+<style>
+  :root{
+    color-scheme: light;
+
+    --bg:#F8F3EC;
+    --paper:#FFFCF7;
+    --paper-2:#FBF6EE;
+    --ink:#2E2A26;
+    --ink-soft:#6B635A;
+    --ink-faint:#9A9188;
+    --line:rgba(46,42,38,.14);
+    --line-soft:rgba(46,42,38,.07);
+    --accent:#B0552F;          /* 陶土橙：主题色（按钮/勾选/序号） */
+    --accent-ink:#8C3F20;
+    --blue:#3D5AF1;            /* DeepSeek 蓝：只做「正在做 / 推荐」这类标记 */
+    --olive:#8E9867;
+    --mark:#FDF7D9;
+
+    --r1:4px;
+    --r2:8px;
+    --r3:12px;
+
+    --serif:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,"Times New Roman",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Courier New",monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      color-scheme: dark;
+      --bg:#14120E;
+      --paper:#1E1B17;
+      --paper-2:#221F1A;
+      --ink:#EDE7DF;
+      --ink-soft:#A29A8E;
+      --ink-faint:#7A736A;
+      --line:rgba(237,231,223,.15);
+      --line-soft:rgba(237,231,223,.08);
+      --accent:#E88B6D;
+      --accent-ink:#F2A98F;
+      --blue:#8CA0FF;
+      --olive:#A8B57C;
+      --mark:#3A3327;
+    }
+  }
+
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{                       /* 一层极淡的纸纹：只用渐变，不引图片 */
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background:
+      radial-gradient(1200px 620px at 12% -8%, rgba(176,85,47,.07), transparent 62%),
+      radial-gradient(900px 520px at 92% 4%, rgba(61,90,241,.06), transparent 60%);
+  }
+  a{ color:var(--accent-ink); }
+  :focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:var(--r1); }
+
+  .wrap{
+    max-width:1160px;
+    margin:0 auto;
+    padding:clamp(22px,4.2vw,54px) clamp(16px,4vw,38px) clamp(120px,16vw,72px);
+  }
+
+  /* ---------------- 页头 ---------------- */
+  .kicker{
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    margin:0 0 10px;
+    font-size:11px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:var(--ink-faint);
+  }
+  .kicker::before{
+    content:"";
+    width:26px;height:1px;
+    background:var(--accent);
+    flex:none;
+  }
+  h1{
+    margin:0 0 10px;
+    font-family:var(--serif);
+    font-weight:500;
+    font-size:clamp(28px,5.1vw,46px);
+    line-height:1.18;
+    letter-spacing:-.01em;
+  }
+  .lede{
+    margin:0;
+    max-width:60ch;
+    color:var(--ink-soft);
+    font-size:15px;
+  }
+  .lede b{ color:var(--ink); font-weight:600; }
+
+  .howto{
+    display:grid;
+    gap:8px 18px;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    margin:22px 0 0;
+    padding:14px 16px;
+    border:1px solid var(--line);
+    border-radius:var(--r3);
+    background:var(--paper);
+    list-style:none;
+    counter-reset:step;
+  }
+  .howto li{
+    display:flex;
+    gap:9px;
+    font-size:13.5px;
+    color:var(--ink-soft);
+  }
+  .howto li::before{
+    counter-increment:step;
+    content:counter(step);
+    flex:none;
+    width:19px;height:19px;
+    margin-top:1px;
+    display:grid;place-items:center;
+    border-radius:var(--r1);
+    border:1px solid var(--line);
+    background:var(--paper-2);
+    color:var(--accent-ink);
+    font-family:var(--mono);
+    font-size:11px;
+    line-height:1;
+  }
+
+  /* ---------------- 两列骨架 ---------------- */
+  .layout{
+    display:grid;
+    gap:clamp(18px,3vw,34px);
+    margin-top:clamp(20px,3.4vw,34px);
+  }
+  @media (min-width:1024px){
+    .layout{ grid-template-columns:minmax(0,1fr) 292px; align-items:start; }
+  }
+
+  /* ---------------- 分组 ---------------- */
+  .group{ margin:0 0 clamp(20px,3vw,30px); }
+  .group-head{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    flex-wrap:wrap;
+    margin:0 0 12px;
+    padding-bottom:9px;
+    border-bottom:1px solid var(--line);
+  }
+  .group-head h2{
+    margin:0;
+    font-family:var(--serif);
+    font-weight:500;
+    font-size:19px;
+    letter-spacing:.01em;
+  }
+  .group-head p{
+    margin:0;
+    color:var(--ink-faint);
+    font-size:12.5px;
+  }
+  .group-count{
+    margin-left:auto;
+    font-family:var(--mono);
+    font-size:11.5px;
+    color:var(--ink-faint);
+  }
+
+  /* ---------------- 每一条 ---------------- */
+  .item{
+    position:relative;
+    margin:0 0 12px;
+    border:1px solid var(--line);
+    border-radius:var(--r3);
+    background:var(--paper);
+    transition:border-color .18s ease, background .18s ease, box-shadow .18s ease;
+  }
+  .item:hover{ border-color:var(--ink-faint); }
+  .item.is-picked{
+    border-color:var(--accent);
+    box-shadow:0 14px 30px -26px rgba(46,42,38,.55);
+  }
+  .item.is-picked::before{
+    content:"";
+    position:absolute;
+    left:0; top:12px; bottom:12px;
+    width:3px;
+    border-radius:0 var(--r1) var(--r1) 0;
+    background:var(--accent);
+  }
+
+  .pick{
+    display:flex;
+    gap:12px;
+    padding:15px 16px 13px;
+    cursor:pointer;
+  }
+  .pick input{
+    position:absolute;
+    opacity:0;
+    width:1px;height:1px;
+    margin:0;
+    pointer-events:none;
+  }
+  .box{
+    flex:none;
+    width:22px;height:22px;
+    margin-top:2px;
+    display:grid;place-items:center;
+    border:1.5px solid var(--ink-faint);
+    border-radius:var(--r1);
+    background:var(--paper);
+    color:transparent;
+    transition:background .16s ease, border-color .16s ease, color .16s ease;
+  }
+  .box svg{ width:13px;height:13px; }
+  .pick:hover .box{ border-color:var(--accent); }
+  .pick input:checked + .box{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:#FFFCF7;
+  }
+  .pick input:focus-visible + .box{ outline:2px solid var(--accent); outline-offset:3px; }
+
+  .item-main{ min-width:0; flex:1; display:block; }
+  .item-top{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    flex-wrap:wrap;
+  }
+  .num{
+    font-family:var(--mono);
+    font-size:11.5px;
+    color:var(--ink-faint);
+    letter-spacing:.06em;
+  }
+  .title{
+    font-size:16px;
+    font-weight:600;
+    letter-spacing:.005em;
+  }
+  .badge{
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    padding:1px 7px;
+    border-radius:var(--r1);
+    border:1px solid rgba(61,90,241,.34);
+    background:rgba(61,90,241,.09);
+    color:var(--blue);
+    font-size:11.5px;
+    line-height:1.7;
+    white-space:nowrap;
+  }
+  .badge.done{
+    border-color:rgba(142,152,103,.46);
+    background:rgba(142,152,103,.12);
+    color:var(--olive);
+  }
+  .badge.soft{
+    border-color:var(--line);
+    background:var(--paper-2);
+    color:var(--ink-faint);
+  }
+  .body{
+    display:block;
+    margin-top:5px;
+    color:var(--ink-soft);
+    font-size:14px;
+  }
+  .body b{ color:var(--ink); font-weight:600; }
+  .meta{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    margin-top:9px;
+  }
+  .chip{
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
+    padding:1px 7px;
+    border:1px solid var(--line-soft);
+    border-radius:var(--r1);
+    background:var(--paper-2);
+    color:var(--ink-soft);
+    font-size:11.5px;
+    line-height:1.8;
+    white-space:nowrap;
+  }
+  .chip.cost-1{ border-color:rgba(142,152,103,.42); color:var(--olive); }
+  .chip.cost-2{ border-color:rgba(176,85,47,.34); color:var(--accent-ink); }
+  .chip.cost-3{ border-color:rgba(176,85,47,.55); color:var(--accent-ink); font-weight:600; }
+  .chip.where{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--ink-faint);
+  }
+
+  .note-row{
+    display:flex;
+    gap:10px;
+    align-items:flex-start;
+    padding:0 16px 14px 50px;
+  }
+  .note-row label{
+    flex:none;
+    margin-top:11px;
+    font-size:11.5px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--ink-faint);
+  }
+  .note-row textarea{
+    flex:1;
+    min-height:40px;
+    max-height:200px;
+    padding:9px 11px;
+    border:1px solid var(--line-soft);
+    border-radius:var(--r2);
+    background:var(--paper-2);
+    color:var(--ink);
+    font-family:inherit;
+    font-size:14px;
+    line-height:1.6;
+    resize:vertical;
+    transition:border-color .16s ease, background .16s ease;
+  }
+  .note-row textarea::placeholder{ color:var(--ink-faint); }
+  .note-row textarea:hover{ border-color:var(--line); }
+  .note-row textarea:focus{
+    outline:none;
+    border-color:var(--accent);
+    background:var(--paper);
+  }
+
+  /* ---------------- 侧栏 ---------------- */
+  .side{
+    display:grid;
+    gap:12px;
+    align-content:start;
+  }
+  @media (min-width:1024px){
+    .side{ position:sticky; top:clamp(16px,3vh,32px); }
+  }
+  .panel{
+    border:1px solid var(--line);
+    border-radius:var(--r3);
+    background:var(--paper);
+    padding:15px 16px;
+  }
+  .panel h2{
+    margin:0 0 10px;
+    font-size:12px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--ink-faint);
+    font-weight:500;
+  }
+  .count{
+    display:flex;
+    align-items:baseline;
+    gap:6px;
+    font-family:var(--serif);
+    font-size:34px;
+    line-height:1;
+    color:var(--ink);
+  }
+  .count span{ font-family:var(--sans); font-size:13px; color:var(--ink-faint); }
+  .picked-list{
+    margin:12px 0 0;
+    padding:0;
+    list-style:none;
+    display:grid;
+    gap:5px;
+    font-size:13px;
+    color:var(--ink-soft);
+  }
+  .picked-list li{
+    display:flex;
+    gap:7px;
+    align-items:baseline;
+  }
+  .picked-list li::before{
+    content:"";
+    flex:none;
+    width:4px;height:4px;
+    margin-top:7px;
+    border-radius:50%;
+    background:var(--accent);
+  }
+  .picked-empty{ margin:12px 0 0; font-size:13px; color:var(--ink-faint); }
+
+  .btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:7px;
+    min-height:42px;
+    padding:0 16px;
+    border:1px solid transparent;
+    border-radius:var(--r2);
+    font-family:inherit;
+    font-size:14px;
+    font-weight:500;
+    cursor:pointer;
+    transition:background .16s ease, border-color .16s ease, color .16s ease, transform .1s ease;
+  }
+  .btn:active{ transform:translateY(1px); }
+  .btn-primary{
+    background:var(--accent);
+    color:#FFFCF7;
+  }
+  .btn-primary:hover{ background:var(--accent-ink); }
+  .btn-ghost{
+    background:var(--paper-2);
+    border-color:var(--line);
+    color:var(--ink-soft);
+  }
+  .btn-ghost:hover{ border-color:var(--ink-faint); color:var(--ink); }
+  .btn svg{ width:15px;height:15px; flex:none; }
+
+  .side-actions{ display:grid; gap:8px; margin-top:12px; }
+
+  .legend{
+    margin:0;
+    padding:0;
+    list-style:none;
+    display:grid;
+    gap:7px;
+    font-size:12.5px;
+    color:var(--ink-faint);
+  }
+  .legend b{ color:var(--ink-soft); font-weight:600; }
+
+  .free{
+    border:1px solid var(--line);
+    border-radius:var(--r3);
+    background:var(--paper);
+    padding:15px 16px;
+  }
+  .free label{
+    display:block;
+    margin-bottom:8px;
+    font-size:12px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--ink-faint);
+  }
+  .free textarea{
+    width:100%;
+    min-height:78px;
+    padding:10px 11px;
+    border:1px solid var(--line-soft);
+    border-radius:var(--r2);
+    background:var(--paper-2);
+    color:var(--ink);
+    font-family:inherit;
+    font-size:14px;
+    line-height:1.65;
+    resize:vertical;
+  }
+  .free textarea:focus{ outline:none; border-color:var(--accent); background:var(--paper); }
+
+  /* ---------------- 手机底条 ---------------- */
+  .dock{
+    position:fixed;
+    left:0; right:0;
+    bottom:0;
+    z-index:40;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:10px max(14px, env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom))
+            max(14px, env(safe-area-inset-right));
+    border-top:1px solid var(--line);
+    background:color-mix(in srgb, var(--paper) 94%, transparent);
+    -webkit-backdrop-filter:blur(10px);
+    backdrop-filter:blur(10px);
+  }
+  .dock-count{ font-size:13px; color:var(--ink-soft); }
+  .dock-count b{ font-family:var(--serif); font-size:20px; color:var(--ink); }
+  .dock .btn{ margin-left:auto; }
+  @media (min-width:1024px){ .dock{ display:none; } }
+
+  /* ---------------- JSON 弹层 ---------------- */
+  .modal{
+    position:fixed;
+    inset:0;
+    z-index:60;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding:max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+    background:rgba(20,18,14,.46);
+  }
+  .modal.is-open{ display:flex; }
+  .sheet{
+    width:min(680px, 100%);
+    max-height:100%;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    padding:18px;
+    border:1px solid var(--line);
+    border-radius:var(--r3);
+    background:var(--paper);
+    box-shadow:0 30px 70px -40px rgba(0,0,0,.6);
+  }
+  .sheet-head{ display:flex; align-items:baseline; gap:10px; }
+  .sheet-head h2{ margin:0; font-family:var(--serif); font-weight:500; font-size:19px; }
+  .sheet-head p{ margin:0; font-size:12.5px; color:var(--ink-faint); }
+  .sheet textarea{
+    width:100%;
+    flex:1;
+    min-height:min(46vh, 320px);
+    padding:12px;
+    border:1px solid var(--line);
+    border-radius:var(--r2);
+    background:var(--paper-2);
+    color:var(--ink);
+    font-family:var(--mono);
+    font-size:12.5px;
+    line-height:1.6;
+    resize:vertical;
+  }
+  .sheet-foot{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    align-items:center;
+  }
+  .sheet-foot .hint{ font-size:12.5px; color:var(--ink-faint); }
+  .sheet-foot .btn{ margin-left:auto; }
+  .copied{ color:var(--olive); }
+
+  .foot{
+    margin:clamp(26px,4vw,40px) 0 0;
+    padding-top:16px;
+    border-top:1px solid var(--line);
+    color:var(--ink-faint);
+    font-size:12.5px;
+    line-height:1.9;
+  }
+  .foot code{
+    font-family:var(--mono);
+    font-size:11.5px;
+    padding:1px 5px;
+    border-radius:var(--r1);
+    border:1px solid var(--line-soft);
+    background:var(--paper-2);
+    color:var(--ink-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+  @media (max-width:520px){
+    .note-row{ padding-left:16px; flex-direction:column; gap:6px; }
+    .note-row label{ margin-top:0; }
+    .pick{ padding:14px 13px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="kicker">811 · 站点升级建议</p>
+    <h1>下一次升级，你想先要哪个？</h1>
+    <p class="lede">
+      下面这些是按 <b>热铁盒（Retinbox）能提供的真本事</b> 挑的：PHP / Node / Python 云函数、KV 数据库、
+      WebSocket、文件读写、自动部署与 watch 预览 —— 不是「换个皮」的 UI 建议。
+      每一条都写了<b>代价</b>和<b>会动到哪个文件</b>，勾你想要的、顺手写备注，
+      最后生成一段 JSON 贴回对话，我就按这个顺序开工。
+    </p>
+    <ol class="howto">
+      <li>勾选想要的功能（可以一个都不勾）</li>
+      <li>每条下面的「备注」写你的想法 / 反对的地方</li>
+      <li>点「生成 JSON」、复制，整段贴回对话</li>
+    </ol>
+  </header>
+
+  <div class="layout">
+    <main id="list"></main>
+
+    <aside class="side">
+      <section class="panel" aria-labelledby="sumTitle">
+        <h2 id="sumTitle">当前选择</h2>
+        <p class="count"><b id="countNum">0</b><span>/ <span id="countAll">17</span> 项</span></p>
+        <ul class="picked-list" id="pickedList" aria-live="polite" aria-atomic="true"></ul>
+        <p class="picked-empty" id="pickedEmpty">还没勾。挑一两个试试？</p>
+        <div class="side-actions">
+          <button class="btn btn-primary" type="button" id="genBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 4h8M8 20h8"/>
+              <path d="M9 4v3c0 1.7 3 3.4 3 5s-3 3.3-3 5v3"/>
+              <path d="M15 4v3c0 1.7-3 3.4-3 5s3 3.3 3 5v3"/>
+            </svg>
+            生成 JSON
+          </button>
+          <button class="btn btn-ghost" type="button" id="clearBtn">全部清空</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="legendTitle">
+        <h2 id="legendTitle">怎么读</h2>
+        <ul class="legend">
+          <li><b>成本 小</b>　半天内，改一两个文件</li>
+          <li><b>成本 中</b>　1–2 天，要加云函数 / 测试</li>
+          <li><b>成本 大</b>　3 天以上，且要你配合（配额、内容治理）</li>
+          <li><b>蓝色标签</b>　跟你 ii 里点名的需求重叠，或我先做</li>
+        </ul>
+      </section>
+
+      <section class="free">
+        <label for="freeNote">整体想说的</label>
+        <textarea id="freeNote" rows="4"
+          placeholder="比如：先别做后端 / 只想改作业页 / 安卓那边也跟上 / 这些全不要…"></textarea>
+      </section>
+    </aside>
+  </div>
+
+  <p class="foot">
+    这一页 <code>cad.html</code> 只放在仓库根目录，不进站点、不上线；备注存在你这台浏览器里。
+    里面提到的能力都来自 <code>retiehe-web</code> 技能文档（云函数 / KV / WebSocket / 自动部署 / watch），
+    没有引任何外部资源。
+  </p>
+</div>
+
+<div class="dock">
+  <p class="dock-count"><b id="dockNum">0</b> / 17 项</p>
+  <button class="btn btn-primary" type="button" id="dockGen">生成 JSON</button>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="sheetTitle">这一段贴回对话就行</h2>
+      <p>里面只含你勾的项</p>
+    </div>
+    <textarea id="jsonOut" readonly spellcheck="false" aria-label="生成的 JSON"></textarea>
+    <div class="sheet-foot">
+      <span class="hint" id="copyHint" role="status" aria-live="polite"></span>
+      <button class="btn btn-ghost" type="button" id="closeBtn">关闭</button>
+      <button class="btn btn-primary" type="button" id="copyBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="11" height="11" rx="2"/>
+          <path d="M15 5.5H6.5A1.5 1.5 0 0 0 5 7v8.5"/>
+        </svg>
+        复制
+      </button>
+    </div>
+  </div>
+</div>
+
+<noscript>
+  <p style="padding:0 18px 40px;color:#6B635A">
+    这一页要靠 JS 渲染清单和生成 JSON（浏览器菜单里的「禁用 JavaScript」打开就只剩这段字）。
+  </p>
+</noscript>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ============================================================
+     数据：分组 + 每一条建议
+     ------------------------------------------------------------
+     字段：
+       id     稳定标识（JSON 里带回去的就是它，别改）
+       group  属于哪个分组
+       title / body / cost(1|2|3) / deps[] / where
+       badge  可选，{ text, soft }
+     只改这个数组就能增删条目；渲染与导出不看别的。
+     ============================================================ */
+  var GROUPS = [
+    {
+      id: 'play',
+      name: '一 · 让同学能参与',
+      desc: '云函数 + KV 用起来：页面从「只读公告板」变成班级工具'
+    },
+    {
+      id: 'data',
+      name: '二 · 把数据用起来',
+      desc: '纯静态就能做，不花服务器额度、不改部署'
+    },
+    {
+      id: 'ops',
+      name: '三 · 工程与自检',
+      desc: '让「改完 → 上线 → 验证」这条路少踩坑'
+    },
+    {
+      id: 'exp',
+      name: '四 · 体验与多端',
+      desc: '离线、可安装、实时（有的可以缓一缓）'
+    },
+    {
+      id: 'guard',
+      name: '五 · 治理',
+      desc: '有后端就一定有滥用，这些是配套的'
+    }
+  ];
+
+  var ITEMS = [
+    /* ---------- 一 · 参与 ---------- */
+    {
+      id: 'msg-board',
+      group: 'play',
+      title: '作业留言板',
+      done: true,
+      body: '选名字 → 写一句 → 按当天的作业归档。热铁盒上是 <b>PHP 云函数 + KV</b> 真存储；' +
+            'GitHub Pages / 桌面与安卓的离线副本上自动降级成「本机留言」，页面绝不报错。' +
+            '身份就用你给的 <code>811.xlsx</code> 那份 51 人名单，提交时服务端也按名单校验。',
+      cost: 2,
+      deps: ['PHP 云函数', 'KV'],
+      where: '/class/homework.html'
+    },
+    {
+      id: 'random-pick',
+      group: 'play',
+      title: '随机抽选（签筒）',
+      done: true,
+      body: '上课抽人回答问题 / 上台 / 领卷子：1–6 个、不重复、本轮抽过的自动排除。' +
+            '签筒是手画的 inline SVG，抽签用 <code>crypto</code> 随机。放在 811 工具箱的卡片里。',
+      cost: 1,
+      deps: ['纯静态'],
+      where: '/class/random.html'
+    },
+    {
+      id: 'done-board',
+      group: 'play',
+      title: '今日完成人数（不暴露个人）',
+      badge: { text: '我建议先做', soft: true },
+      body: '页面里勾作业的哈希已经在算（<b>hw-api.php</b> 里那套 <code>u_&lt;id&gt;_&lt;uid&gt;</code> 就是它），' +
+            '差的是把它接到作业页：只显示「今天 N 人打了卡」和每科完成条数 —— 不显示谁没做完。',
+      cost: 1,
+      deps: ['PHP 云函数', 'KV'],
+      where: '/class/homework.html + Skills/tools/hw-api.php'
+    },
+    {
+      id: 'q-wall',
+      group: 'play',
+      title: '「这题没懂」提问墙',
+      body: '每一行作业旁边一枚小按钮，点了就把「这一科这一题我卡住了」记下来；按科目聚合，' +
+            '你看到的是「数学 3 人卡在第 2 题」。比留言板更安静、信息更硬。',
+      cost: 2,
+      deps: ['PHP 云函数', 'KV'],
+      where: '/class/homework.html'
+    },
+    {
+      id: 'photo-hw',
+      group: 'play',
+      title: '作业照片 / 附件',
+      body: '当天作业可以挂几张照片（板书、手写页、卷子背面）。PHP 接收上传、落文件、返回短链。' +
+            '<b>代价在配额与内容</b>：要限体积、限类型，还得想清楚谁有权删。',
+      cost: 3,
+      deps: ['PHP 云函数', '文件存储'],
+      where: '新增 /class/data/upload.php'
+    },
+    {
+      id: 'notice-board',
+      group: 'play',
+      title: '班级通知看板（值日 / 活动）',
+      body: '现在「笔记」是写在 JSON 里的死文本，改一次要重新部署。换成 KV 里的一条条通知，' +
+            '带生效区间，过期自动沉底 —— 值日表、活动报名、临时调课都能挂。',
+      cost: 2,
+      deps: ['PHP 云函数', 'KV'],
+      where: '/class/homework.html'
+    },
+    {
+      id: 'daily-vote',
+      group: 'play',
+      title: '一句话投票',
+      body: '「明天要不要带《组合》？」这类二分问题，每人每天一票，结果当场出条形。' +
+            'KV 里按 <code>日期 + 名字</code> 记一行，重复投直接覆盖。',
+      cost: 1,
+      deps: ['PHP 云函数', 'KV'],
+      where: '/class/homework.html'
+    },
+
+    /* ---------- 二 · 数据 ---------- */
+    {
+      id: 'search',
+      group: 'data',
+      title: '全历史作业搜索',
+      body: '关键词（「组合」「P49」）直接搜过去所有天的作业。索引就是现成的 ' +
+            '<code>index-produce.json</code> + 每份 hwk 文件，前端筛完再显示，<b>不需要后端</b>。' +
+            '时光机顺带升级成「搜一下」而不是一页页翻。',
+      cost: 1,
+      deps: ['纯静态'],
+      where: '/class/homework.html（时光机）'
+    },
+    {
+      id: 'export',
+      group: 'data',
+      title: '导出 Markdown / 打印样式',
+      body: '截图已经有了（Canvas 2D 那套）。再补两个出口：一键复制成 Markdown、' +
+            '以及 <code>@media print</code> 的干净打印版 —— 打印出来贴桌角比截图清楚。',
+      cost: 1,
+      deps: ['纯静态'],
+      where: '/class/homework.html'
+    },
+    {
+      id: 'report',
+      group: 'data',
+      title: '学期报表（+ 各科作业数查找）',
+      done: true,
+      body: '统计一学期各科作业条数、你的完成率、最容易拖到周日的科目，画成折线 / 条形（inline SVG，不引图表库）。' +
+            '数据全在本机 localStorage 里，纯前端算。',
+      cost: 2,
+      deps: ['纯静态'],
+      where: '/class/report.html（新页）'
+    },
+
+    /* ---------- 三 · 工程 ---------- */
+    {
+      id: 'git-deploy',
+      group: 'ops',
+      title: 'push 就上线（Git 自动部署）',
+      body: '按技能文档配 <code>RTH_API_KEY</code> + GitHub Actions：推一次就跑测试、再跑 ' +
+            '<code>deno ... cli deploy</code>。省掉「本地跑一遍部署.cmd」这一步，' +
+            '也顺手把「忘记部署」变成不可能。',
+      cost: 1,
+      deps: ['RTH_API_KEY', 'GitHub Actions'],
+      where: '.github/workflows/'
+    },
+    {
+      id: 'watch',
+      group: 'ops',
+      title: '云函数热预览（watch）',
+      body: '<code>cli watch</code> 会在你保存 <code>.php</code> / <code>.node.js</code> 时自动同步到线上，' +
+            '写留言板接口时不用每改一行就 full deploy 一次。属于「加个 npm script 就有的东西」。',
+      cost: 1,
+      deps: ['deno CLI'],
+      where: 'package.json'
+    },
+    {
+      id: 'health',
+      group: 'ops',
+      title: '部署后自检',
+      body: '部署脚本末尾自动请求几个关键地址（首页 / 作业页 / 清单 / 云函数 ping），' +
+            '状态不对就把这次部署标红。现在的 deploy.mjs 只查域名，不查内容。',
+      cost: 1,
+      deps: ['Node'],
+      where: 'build/deploy.mjs'
+    },
+    {
+      id: 'fallback-matrix',
+      group: 'ops',
+      title: '三端降级矩阵 + 契约测试',
+      badge: { text: '留言板是第一个例子', soft: true },
+      body: '同一个页面要在四个地方活着：热铁盒（有 PHP）、GitHub Pages（.php 当源码返回）、' +
+            '桌面离线副本（.php 一律 404）、安卓离线副本（同左）。把这些「哪能用、哪降级」写成一张表，' +
+            '再用测试钉住 —— 不然某个功能会在某个端上静静坏掉。',
+      cost: 2,
+      deps: ['纯静态', '测试'],
+      where: 'build/test-*.mjs + 文档'
+    },
+
+    /* ---------- 四 · 体验与多端 ---------- */
+    {
+      id: 'pwa',
+      group: 'exp',
+      title: '可安装（Service Worker 离线优先）',
+      body: '手机上「添加到主屏幕」、断网也能看最近几天的作业。注意安卓壳层已经有一层缓存，' +
+            '要做就先划清谁管缓存，别两层打架。',
+      cost: 2,
+      deps: ['Service Worker'],
+      where: '/sw.js + 各页注册'
+    },
+    {
+      id: 'ws-live',
+      group: 'exp',
+      title: '实时「谁刚交了」（WebSocket）',
+      badge: { text: '可以先不做', soft: true },
+      body: '技能文档里 Node 云函数支持 WebSocket（<code>ws.node.js</code> 就是端点）。' +
+            '能做「同学刚打勾，页面上的数字立刻跳」——好看，但一个班的信息量其实不需要实时，' +
+            '轮询或刷新就够。放这儿是让你知道它行，不是催你做。',
+      cost: 2,
+      deps: ['Node 云函数', 'WebSocket'],
+      where: '新增 ws.node.js'
+    },
+
+    /* ---------- 五 · 治理 ---------- */
+    {
+      id: 'guard',
+      group: 'guard',
+      title: '留言治理：节流 · 上限 · 删除权',
+      done: true,
+      body: '服务端限速（同一人 30 秒一条）、每人每天上限、超长截断、按名字校验是不是本班人；' +
+            '再留一个带口令的删除口子给你。KV 是共享额度，这些是防止一个晚上把库写满。',
+      cost: 1,
+      deps: ['PHP 云函数', 'KV'],
+      where: '/class/data/msg-api.php'
+    },
+
+    /* ---------- 六 · 2026-11-07 这一轮（当面提的） ---------- */
+    {
+      id: 'account-sync',
+      group: 'play',
+      title: '金旭的号：登录 + 跨设备同步',
+      done: true,
+      body: '左上角一颗头像，点开是登录框：<b>只有「金旭」这一个号</b>，token 就是在微信找你要的那个口令。' +
+            'token 只在服务端校验（<code>class/data/account-api.php</code>），页面源码里没有它。' +
+            '登录后把「作业打勾 + 纸感/双栏偏好」按天收起来同步：家里、学校那台、手机看到同一份。' +
+            '只增不减（取消打勾不跨设备传），这条限制写在面板上了。',
+      cost: 2,
+      deps: ['PHP 云函数', 'KV'],
+      where: '/class/* 左上角（lib/account.js）'
+    },
+    {
+      id: 'dock-local',
+      group: 'exp',
+      title: '悬浮窗的两个按钮改走本地',
+      done: true,
+      body: '「随机抽选 / 作业」以前是开 <code>jinsuper.cn</code> 的网址 —— 学校那台根本连不上。' +
+            '现在先去安装表 / <code>%LOCALAPPDATA%</code> / exe 附近找 <code>JinSuper.exe</code>，' +
+            '用它自带的离线副本打开那一页（<code>--page=</code>）；找不到才退到本地 html，最后才是网址。',
+      cost: 1,
+      deps: ['桌面版 --page='],
+      where: 'dock/src/smart_dock.cpp'
+    },
+    {
+      id: 'dock-mini',
+      group: 'exp',
+      title: '悬浮窗的迷你侧边栏',
+      done: true,
+      body: '58px 宽的竖条：环形「还剩多少分钟」+ 科目 + 时间 + 四个按钮（抽 / 业 / 笔 / 设）+ 展开箭头。' +
+            '概述页右上角从「×」换成「收起」，点它就变侧边栏；状态记在注册表里，下次开机还是那个样。',
+      cost: 1,
+      deps: ['无'],
+      where: 'dock/src/smart_dock.cpp'
+    },
+    {
+      id: 'dock-pen',
+      group: 'exp',
+      title: '悬浮窗的「笔」= 全屏批注',
+      done: true,
+      body: '按一下就能在屏幕上写：全屏、置顶、透明（色键），红笔 + 橡皮 + 清空，右键 / ESC 退出。' +
+            '希沃白板自己的批注没有命令行入口、外面唤不起来，所以这一层是我们画的 —— 在希沃一体机上一样能写。' +
+            '顺带按用户要求把「概述页不能关」钉死了：退出只在设置页。',
+      cost: 2,
+      deps: ['Win32 分层窗口'],
+      where: 'dock/src/annotation.cpp'
+    },
+    /* ---------- 悬浮窗 2.0（意见稿，见 意见书.html） ---------- */
+    {
+      id: 'dock-topbar',
+      group: 'exp',
+      title: '顶栏模式（默认，不挡课件）',
+      body: '老师今天把它关了：卡片横在课件中间。默认改成贴屏幕上沿的一条：高 38px、只占左边一半（约屏幕宽 46%，最小 640px），' +
+            '两侧工具条区 / 底部任务栏 / 右半边一律不碰；默认优先级改成「次于全屏」，全屏放课件时自动退到后面；' +
+            '右端「—」能收成 6px 细线。<b>第一次运行和第一次切换形态要问一次位置</b>（「放这里可以吗」），记住不再问。' +
+            '面板稿在 <code>意见书.html</code> 第 2 节。',
+      cost: 2,
+      deps: ['无'],
+      where: 'dock/src/smart_dock.cpp'
+    },
+    {
+      id: 'dock-queue',
+      group: 'exp',
+      title: '悬浮窗显示「811 排队到哪了」',
+      body: '读叮铃开饭系统的公开接口（<code>/api/classes</code> + <code>/api/batch-schedule/*</code>），' +
+            '平时只在「北京时间」那行右端贴一枚状态；<b>饭点自动展开拓展版</b>，多一条排队带（批次 / 状态 / 前面还有几个班）；' +
+            '变绿（已叫号）响铃一次。顶栏 / 侧栏 / 概述卡三处都要显示。只读 GET、20 秒一次；连不上就留最后一次快照并标「离线」。' +
+            '接口把全校班级的账号口令明文返回，落盘前必须删掉这两个字段。',
+      cost: 2,
+      deps: ['局域网能访问 2026 那台'],
+      where: 'dock/src/smart_dock.cpp · 新增 queue.cpp'
+    },
+    {
+      id: 'dock-timeslots',
+      group: 'exp',
+      title: '午休 / 午自修 / 晚自修，各响一次铃',
+      body: '11:45–12:20 显示「午休」，12:20–12:40 显示「午自修」，17:00–17:25 显示「晚饭」，17:25–17:45 显示「晚自修」；' +
+            '进入 12:20 与 17:25 各响一次（内存合成双音，不带音频文件）。这是<b>显示层覆盖</b>，不动课表数据。' +
+            '托盘状态下这两个铃不响。',
+      cost: 1,
+      deps: ['无'],
+      where: 'dock/src/smart_dock.cpp'
+    },
+    {
+      id: 'dock-icons',
+      group: 'exp',
+      title: '侧栏四个字换成四枚 SVG 图标',
+      body: '抽 / 业 / 笔 / 设 四块字换成线性图标（骰子 / 清单 / 笔尖 / 推子），exe 里同一组坐标走 GDI、4 倍超采样后缩到 17px 缓存。' +
+            '顺带：<b>开机自启默认顶栏</b>（Run 项带 <code>--top</code>）。',
+      cost: 1,
+      deps: ['无'],
+      where: 'dock/src/smart_dock.cpp'
+    },
+    {
+      id: 'dock-overflow',
+      group: 'exp',
+      title: '长科目不再顶出卡片',
+      body: '「英语晚间朗读活动」这种 8 字科目在 118px 的格子里会压到「剩余 N min」。三级修法：整行活动只显示短标签、' +
+            '按字宽逐级缩 20→18→16→14px、还不行才省略号。<code>--shot</code> 加 <code>--long</code> 专门画长科目来验。',
+      cost: 1,
+      deps: ['无'],
+      where: 'dock/src/smart_dock.cpp'
+    },
+    {
+      id: 'patch-package',
+      group: 'ops',
+      title: '升级包（只带变了的文件）',
+      body: '整包 98MB，这次真正变的只有 331KB 的悬浮窗。做覆盖式 NSIS 补丁：读注册表里的安装位置、比对版本、只换 <code>smart_dock.exe</code> / ' +
+            '<code>app.asar</code> / 变了的站点文件，2MB 上下。额外好处：<b>不会整体覆盖 resources\site，听力音频不用重装</b>。',
+      cost: 2,
+      deps: ['现有安装器'],
+      where: 'desktop/build/ · 新增 patch.nsi'
+    }
+  ];
+
+  /* ============================================================
+     状态（localStorage，失败就只活在内存里）
+     ============================================================ */
+  var STORE_KEY = 'cad-plan-v1';
+  var state = { picks: {}, notes: {}, free: '' };
+
+  function lsGet(key){
+    try{ return localStorage.getItem(key); }catch(e){ return null; }
+  }
+  function lsSet(key, val){
+    try{
+      if(val === null || val === undefined) localStorage.removeItem(key);
+      else localStorage.setItem(key, val);
+    }catch(e){ /* file:// 或隐私模式：记不住就算了，页面照常用 */ }
+  }
+  function loadState(){
+    var raw = lsGet(STORE_KEY);
+    if(!raw) return;
+    var obj;
+    try{ obj = JSON.parse(raw); }catch(e){ return; }
+    if(!obj || typeof obj !== 'object') return;
+    if(obj.picks && typeof obj.picks === 'object'){
+      Object.keys(obj.picks).forEach(function(id){
+        if(obj.picks[id] === true) state.picks[id] = true;
+      });
+    }
+    if(obj.notes && typeof obj.notes === 'object'){
+      Object.keys(obj.notes).forEach(function(id){
+        if(typeof obj.notes[id] === 'string' && obj.notes[id].trim()) state.notes[id] = obj.notes[id];
+      });
+    }
+    if(typeof obj.free === 'string') state.free = obj.free;
+  }
+  function saveState(){
+    lsSet(STORE_KEY, JSON.stringify(state));
+  }
+
+  /* ============================================================
+     渲染
+     ============================================================ */
+  var elList = document.getElementById('list');
+  var elCountNum = document.getElementById('countNum');
+  var elCountAll = document.getElementById('countAll');
+  var elDockNum = document.getElementById('dockNum');
+  var elPickedList = document.getElementById('pickedList');
+  var elPickedEmpty = document.getElementById('pickedEmpty');
+  var freeNote = document.getElementById('freeNote');
+
+  var CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"' +
+                  ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7"/></svg>';
+
+  var COST_TEXT = { 1: '成本 小', 2: '成本 中', 3: '成本 大' };
+  var byId = {};
+  ITEMS.forEach(function(it, i){ byId[it.id] = it; it._no = i + 1; });
+
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+    });
+  }
+  /* 正文里允许 <b> / <code>（数据是我们自己写的，不是用户输入） */
+  function rich(s){ return String(s); }
+
+  function render(){
+    var html = '';
+    GROUPS.forEach(function(g){
+      var list = ITEMS.filter(function(it){ return it.group === g.id; });
+      if(!list.length) return;
+      html += '<section class="group" aria-labelledby="g-' + g.id + '">' +
+                '<div class="group-head">' +
+                  '<h2 id="g-' + g.id + '">' + esc(g.name) + '</h2>' +
+                  '<p>' + esc(g.desc) + '</p>' +
+                  '<span class="group-count" data-group-count="' + g.id + '"></span>' +
+                '</div>';
+      list.forEach(function(it){
+        var deps = it.deps.map(function(d){
+          return '<span class="chip">' + esc(d) + '</span>';
+        }).join('');
+        var badge = it.badge
+          ? '<span class="badge' + (it.badge.soft ? ' soft' : '') + '">' + esc(it.badge.text) + '</span>'
+          : (it.done ? '<span class="badge done">已实现</span>' : '');
+        html +=
+          '<article class="item" id="i-' + it.id + '" data-id="' + it.id + '">' +
+            '<label class="pick" for="cb-' + it.id + '">' +
+              '<input type="checkbox" id="cb-' + it.id + '" value="' + it.id +
+                     '"' + (state.picks[it.id] ? ' checked' : '') + '>' +
+              '<span class="box" aria-hidden="true">' + CHECK_SVG + '</span>' +
+              '<span class="item-main">' +
+                '<span class="item-top">' +
+                  '<span class="num">' + String(it._no).padStart(2, '0') + '</span>' +
+                  '<span class="title">' + esc(it.title) + '</span>' +
+                  badge +
+                '</span>' +
+                '<span class="body">' + rich(it.body) + '</span>' +
+                '<span class="meta">' +
+                  '<span class="chip cost-' + it.cost + '">' + COST_TEXT[it.cost] + '</span>' +
+                  deps +
+                  (it.where ? '<span class="chip where">' + esc(it.where) + '</span>' : '') +
+                '</span>' +
+              '</span>' +
+            '</label>' +
+            '<div class="note-row">' +
+              '<label for="note-' + it.id + '">备注</label>' +
+              '<textarea id="note-' + it.id + '" rows="1" data-note="' + it.id +
+                        '" placeholder="想要的具体点 / 不想要的地方 / 顺序…">' +
+                esc(state.notes[it.id] || '') +
+              '</textarea>' +
+            '</div>' +
+          '</article>';
+      });
+      html += '</section>';
+    });
+    elList.innerHTML = html;
+
+    elCountAll.textContent = String(ITEMS.length);
+    document.querySelectorAll('.dock-count').forEach(function(el){
+      el.innerHTML = '<b id="dockNum">0</b> / ' + ITEMS.length + ' 项';
+    });
+    elDockNum = document.getElementById('dockNum');
+
+    bind();
+    sync();
+  }
+
+  function bind(){
+    ITEMS.forEach(function(it){
+      var cb = document.getElementById('cb-' + it.id);
+      if(cb){
+        cb.addEventListener('change', function(){
+          if(cb.checked) state.picks[it.id] = true;
+          else delete state.picks[it.id];
+          saveState();
+          sync();
+        });
+      }
+      var ta = document.getElementById('note-' + it.id);
+      if(ta){
+        autoGrow(ta);
+        ta.addEventListener('input', function(){
+          var v = ta.value;
+          if(v.trim()) state.notes[it.id] = v;
+          else delete state.notes[it.id];
+          saveState();
+          autoGrow(ta);
+        });
+      }
+    });
+  }
+
+  function autoGrow(ta){
+    ta.style.height = 'auto';
+    var h = ta.scrollHeight;
+    if(h > 0) ta.style.height = Math.min(h + 2, 200) + 'px';
+  }
+
+  function sync(){
+    var ids = ITEMS.filter(function(it){ return state.picks[it.id]; }).map(function(it){ return it.id; });
+
+    elCountNum.textContent = String(ids.length);
+    if(elDockNum) elDockNum.textContent = String(ids.length);
+
+    ITEMS.forEach(function(it){
+      var card = document.getElementById('i-' + it.id);
+      if(card) card.classList.toggle('is-picked', !!state.picks[it.id]);
+    });
+
+    GROUPS.forEach(function(g){
+      var box = document.querySelector('[data-group-count="' + g.id + '"]');
+      if(!box) return;
+      var all = ITEMS.filter(function(it){ return it.group === g.id; });
+      var got = all.filter(function(it){ return state.picks[it.id]; }).length;
+      box.textContent = got + ' / ' + all.length;
+    });
+
+    elPickedList.innerHTML = ids.map(function(id){
+      return '<li>' + esc(byId[id].title) + '</li>';
+    }).join('');
+    elPickedEmpty.hidden = ids.length > 0;
+  }
+
+  /* ============================================================
+     JSON 导出
+     ============================================================ */
+  var COST_WORD = { 1: '小', 2: '中', 3: '大' };
+
+  function buildPlan(){
+    var picks = ITEMS.filter(function(it){ return state.picks[it.id]; }).map(function(it){
+      var n = (state.notes[it.id] || '').trim();
+      var o = { id: it.id, title: it.title, 成本: COST_WORD[it.cost] };
+      if(n) o['备注'] = n;
+      return o;
+    });
+    var plan = {
+      '清单': 'site-upgrade',
+      '版本': 1,
+      '生成时间': new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      '已选': picks.length,
+      '总数': ITEMS.length,
+      '功能': picks
+    };
+    var free = (state.free || '').trim();
+    if(free) plan['整体备注'] = free;
+    return plan;
+  }
+
+  function pad2(n){ return n < 10 ? '0' + n : String(n); }
+  function localStamp(){
+    var d = new Date();
+    var off = -d.getTimezoneOffset();
+    var sign = off >= 0 ? '+' : '-';
+    var ah = Math.floor(Math.abs(off) / 60), am = Math.abs(off) % 60;
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+           'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) +
+           sign + pad2(ah) + ':' + pad2(am);
+  }
+
+  var modal = document.getElementById('modal');
+  var jsonOut = document.getElementById('jsonOut');
+  var copyHint = document.getElementById('copyHint');
+  var lastFocus = null;
+
+  function openModal(){
+    var plan = buildPlan();
+    /* 时间用本地时区的写法，读起来比 UTC 直观 */
+    plan['生成时间'] = localStamp();
+    jsonOut.value = JSON.stringify(plan, null, 2);
+    copyHint.textContent = plan['已选'] ? '' : '还没勾任何一项 —— 那就只有「整体备注」会带回去。';
+    copyHint.className = 'hint';
+    lastFocus = document.activeElement;
+    modal.classList.add('is-open');
+    jsonOut.focus();
+    jsonOut.setSelectionRange(0, 0);
+    jsonOut.scrollTop = 0;
+  }
+  function closeModal(){
+    modal.classList.remove('is-open');
+    if(lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  function selectAll(){
+    jsonOut.focus();
+    jsonOut.select();
+  }
+
+  function fallbackCopy(){
+    selectAll();
+    var ok = false;
+    try{ ok = document.execCommand('copy'); }catch(e){ ok = false; }
+    copyHint.textContent = ok ? '已复制 ✓' : '已选中，按 Ctrl / ⌘ + C 复制';
+    copyHint.className = 'hint' + (ok ? ' copied' : '');
+  }
+
+  document.getElementById('genBtn').addEventListener('click', openModal);
+  document.getElementById('dockGen').addEventListener('click', openModal);
+  document.getElementById('closeBtn').addEventListener('click', closeModal);
+
+  document.getElementById('copyBtn').addEventListener('click', function(){
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(jsonOut.value).then(function(){
+        copyHint.textContent = '已复制 ✓';
+        copyHint.className = 'hint copied';
+      }).catch(fallbackCopy);
+    }else{
+      fallbackCopy();
+    }
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', function(){
+    if(!ITEMS.some(function(it){ return state.picks[it.id]; }) && !(state.free || '').trim()){
+      return;
+    }
+    if(!window.confirm('清空所有勾选和备注？')) return;
+    state = { picks: {}, notes: {}, free: '' };
+    saveState();
+    ITEMS.forEach(function(it){
+      var cb = document.getElementById('cb-' + it.id);
+      if(cb) cb.checked = false;
+      var ta = document.getElementById('note-' + it.id);
+      if(ta){ ta.value = ''; autoGrow(ta); }
+    });
+    freeNote.value = '';
+    sync();
+  });
+
+  freeNote.addEventListener('input', function(){
+    state.free = freeNote.value;
+    saveState();
+  });
+
+  /* 弹层：点遮罩、按 Esc 关；Tab 不跑到背后的页面去（简单版焦点收束） */
+  modal.addEventListener('click', function(e){
+    if(e.target === modal) closeModal();
+  });
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape' && modal.classList.contains('is-open')){
+      e.preventDefault();
+      closeModal();
+      return;
+    }
+    if(e.key === 'Tab' && modal.classList.contains('is-open')){
+      var f = modal.querySelectorAll('button, textarea');
+      if(!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+      else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+    }
+  });
+
+  /* ============================================================
+     启动
+     ============================================================ */
+  loadState();
+  render();
+  freeNote.value = state.free || '';
+
+  /* 备注的高度按内容先撑一次（innerHTML 出来的 textarea 没有 rows 记忆） */
+  ITEMS.forEach(function(it){
+    var ta = document.getElementById('note-' + it.id);
+    if(ta) autoGrow(ta);
+  });
+})();
+</script>
+</body>
+</html>

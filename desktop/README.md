@@ -36,6 +36,10 @@ npm run dist:setup      # 只要安装版（「811 套装」）
 npm run pack:win        # 只出目录 release/win-unpacked/，调试最快，不打包
 ```
 
+> 安装版会从 `../dock/out/*.exe` 取**智慧悬浮窗**（`dock/build.cmd` 编出来的
+> `smart_dock.exe` / `random_pick.exe`）。打包前先确认那份是最新的，否则装进包里的
+> 还是旧版；`dock/out` 不存在时 electron-builder 会直接报 extraResources 找不到。
+
 打包前 npm 会自动跑 `build/make-sync-config.mjs`（`pre*` 钩子），把 `.env` 里的
 `JINS_GITEE_TOKEN` 与 `sync.json` 合成 `resources/sync-config.json` 放进包里 ——
 **学校那台机器因此不用登录、不用配任何东西**。想先看一眼会写什么：
@@ -52,7 +56,7 @@ node build/make-sync-config.mjs --check    # 令牌打码显示，不写文件
 | 产物 | 形态 | 启动 | 卸载 |
 |:--|:--|:--|:--|
 | `JinSuper-<版本>-portable.exe`（约 120 MB） | 免安装，就一个 exe | 每次启动先解压到 `%TEMP%\JinSuperDesktop`（几秒） | 删掉 exe 即可，不留注册表 |
-| `JinSuper-811-Setup-<版本>.exe`（约 120 MB） | 安装版「811 套装」（NSIS，中文界面） | 秒开 | 控制面板「811 套装」或开始菜单里的卸载 |
+| `JinSuper-811-Setup-<版本>.exe`（约 96 MiB；1.7.1 实测 100,379,283 字节，含智慧悬浮窗，硬上限 100 MiB） | 安装版「811 套装」（NSIS，中文界面） | 秒开 | 控制面板「811 套装」或开始菜单里的卸载 |
 
 ### 安装版就是「更新」：装新版会先把旧版卸掉
 
@@ -79,15 +83,17 @@ node build/make-sync-config.mjs --check    # 令牌打码显示，不写文件
 - 机器上如果已经有一份「所有用户」装的旧版，安装器启动时会先弹一条提醒，让用户卸掉它。
 - **免安装版没有注册表痕迹，安装版管不着它**：用户之前用的是 portable，得自己把那个 exe 删掉。
 
-### 811 套装：装完桌面和开始菜单各有两份快捷方式
+### 811 套装：装完桌面和开始菜单各有三份快捷方式
 
-安装包叫 **「811 套装」**（`JinSuper-811-Setup-<版本>.exe`），装完自动建好四份快捷方式
-（桌面 2 + 开始菜单「811 套装」目录 2），图标一份暖橘一份青绿：
+安装包叫 **「811 套装」**（`JinSuper-811-Setup-<版本>.exe`），装完自动建好六份快捷方式
+（桌面 3 + 开始菜单「811 套装」目录 3）：班级百宝箱（暖橘）、作业编辑器（青绿）、
+智慧悬浮窗（`resources\bin\smart_dock.exe`，C++ 静态编译的独立程序，见仓库 `dock/`）：
 
 | 快捷方式 | 实际启动 | 干什么 |
 |:--|:--|:--|
 | **班级百宝箱.lnk** | `JinSuper.exe` | 浏览站点（现在的窗口） |
 | **作业编辑器.lnk** | `JinSuper.exe --app=homework` | 离线录作业，**先写本机** |
+| **智慧悬浮窗.lnk** | `resources\bin\smart_dock.exe` | 悬浮窗 2.0（课表 / 排队 / 抽·业·笔·设），不是 `JinSuper.exe` 的另一个模式 |
 
 - 两份快捷方式指向**同一个 exe**，差别只有 `--app=` 这一个参数（`src/modes.js`）；
   单实例锁保留 —— 点第二个快捷方式时，是**同一个进程里再开一个窗口**，
@@ -95,9 +101,14 @@ node build/make-sync-config.mjs --check    # 令牌打码显示，不写文件
 - 快捷方式由 `build/installer.nsh` 自己建（`package.json` 里
   `createDesktopShortcut` / `createStartMenuShortcut` 都关掉了，否则会多出一份英文名快捷方式）。
   `.nsh` 必须存成 **UTF-8 with BOM**，不然中文快捷方式名会乱码。
-- 卸载会删掉这四份快捷方式，但 `deleteAppDataOnUninstall: false` 保留
+- 卸载会删掉这六份快捷方式，但 `deleteAppDataOnUninstall: false` 保留
   `%APPDATA%\JinSuper`（本机作业、设置、离线副本都还在），重装接着用。
 - 「装完即用」：双快捷方式 + 自带令牌 + 自带站点副本，不需要任何配置步骤。
+- **`--page=<站内路径>`**（v1.3.0）：一启动就打开那一页，首选的还是云端来源，
+  连不上就按回落链走（最后那份离线副本会用同一条路径）。认不出的路径 = 首页，
+  `..` / 带 `?` 的一律当没写。谁在用：**智慧悬浮窗的「随机抽选 / 作业」按钮** ——
+  学校那台连不上站点，悬浮窗不再开网址，而是跑 `JinSuper.exe --page=/class/xxx.html`；
+  程序已经在跑时（单实例）会把现有窗口导到那一页，不另开窗口。
 
 ## 云端同步（学校那台机器靠它取件）
 
@@ -110,6 +121,33 @@ node build/make-sync-config.mjs --check    # 令牌打码显示，不写文件
 - **更新离线副本**写的是 `%APPDATA%\JinSuper\offline-site`，`src/local-server.js`
   优先用它 —— 所以**站点内容更新不必重打 exe**（随包的 `resources/site` 只是底子）。
   第一次更新会先把随包副本整树复制出来，之后只下变化的文件。
+- **作业编辑器的界面**（1.4.0 换）：DeepSeek 蓝极简（token 抄作业页的 `data-hw-skin="deepseek"`，
+  固定暗色版）——平、细线、蓝强调、无投影；**不显示「是否已经同步」**（用户要求：
+  右栏只留日期 + 标题，保存提示只写「已保存到本地」）。内部 `state.dirty` 还在，只是不展示。
+- **作业编辑器 →「＋ 常用」**（1.5.0 加）：每科内容下面多一个「＋ 常用」，用控件填常用项 ——
+  作业本 / 名师面对面 / 精彩练习（卷次 ①/②/A/B/自定义/无 + P 页码 + 小题）、
+  试卷完成（名称/数量）、做 N 道错题、记忆并背诵 / 记忆并默写 / 完成教材
+  （P 页码 + 小题 ①-⑩ 或文字）、自定义。
+  插入的是**标记行**（`作业本① P12-14`、`记忆并背诵 教材P12-14 1. 3.`），磁盘上仍是站点认的
+  纯文本；编辑时按 `ui/hwk/format.js`（唯一实现）解析回结构，显示成 icon + 文字。页码宽进严出：
+  缺一个 / 相同只留一个，倒着写自动排成小-大；小题排序去重、渲染成 `1. 2. 3.`。
+  解析不再要求「书名 + 卷次 + P + 页码」严格相邻：P 可以省、卷次和 P 之间可以有横线、
+  书名/页码/行尾的「（八上）」「（九上）」这类括号备注都认，写成规整的一行输出。
+  任何编辑都会自动写进 localStorage 草稿（`hwk.draft.v1`），点「保存到本地」成功后草稿删除。
+  模板旁边还有「＋ 新建预设」：自己的常用项可以存成预设（名称 / 图标 / 类型 / 科目 /
+  卷次 / 括号备注 / 默认值；科目是 `语文…地理/自定义/无`，只做预设分组标签，不写进正文），
+  选中就用、可改；支持「更新预设 / 存为副本 / 删除 / ↑↓ 排序」，内置模板也能一键「存为预设」。
+  自定义模板里可以用 `%p`、`%e` 这样的字母占位符，选中时下方出现填空（`p=[]`、`e=[]`），
+  没填完不能插入；填入 `p=12`、`e=14` 后得到 `作业本P12 - P14`。
+  预设存 `localStorage['hwk.presets.v1']`（不是作业数据，保存和应用都不会清掉），重开编辑器还在。
+  站点 `class/homework.html` 也认这套标记：用同一份实现（`class/hwk-markup.js`，由
+  `build/gen-hwk-markup.mjs` 从 `format.js` 生成）把行渲染成 icon + 文字；作业文件里存的仍是纯文本。
+- **作业编辑器 →「应用」**（1.1.0 加）：把本机 `userData/hwk/` 里的作业**只覆盖、不删除**地
+  写进内置站点副本的 `class/data/hwk/`，再用 `build/lib/hwk-index.mjs`（和
+  `gen-hwk-index.mjs` 同一份实现，打包时放进 `resources/build-lib/`）重建
+  `index.json` + `index-produce.json`。**它是本机行为，不联网**：作用只是让「班级百宝箱」
+  连不上云端、退到离线副本时也能看到刚录的作业（目标目录 = `local-server.js` 的
+  `siteRoot()`；没做过「云端更新」时就是 `<安装目录>\resources\site`）。
 - **作业编辑器 →「同步到云端」**：先在本机出快照（`userData/sync/outbox/`），再上传
   `inbox/<时间戳>/hwk.tar.gz`；断网就把改动收进队列（`userData/sync/queue/`），
   联网后点一下「同步到云端」或设置里的「重试队列」即可。
@@ -134,7 +172,7 @@ node build/make-icon.mjs
 | 仓库 | tag | 说明 |
 |:--|:--|:--|
 | `JinSuperOfficial/JinSuper.github.io` | `desktop-v1.0.0` | 站点仓库，用户最可能从这儿下 |
-| `JinSuperOfficial/JinSuperKitBakup` | 跟源码 tag（`v1.6.0`） | 备份仓库，release 和源码快照同一个 tag |
+| `JinSuperOfficial/JinSuperKitBakup` | 跟源码 tag（`v1.7.1`） | 备份仓库，release 和源码快照同一个 tag |
 
 第一次建 Release 用 `gh release create`，之后每次出新版本（版本号在 `package.json` 里）：
 
@@ -262,6 +300,7 @@ nativeTheme.themeSource = 'dark';   // src/main.js（whenReady 里）
 |:--|:--|
 | `Ctrl` + `S` | 保存到本地 |
 | `Ctrl` + `Enter` | 同步到云端 |
+| 「应用」按钮 | 写进内置站点副本（离线浏览看到的就是它），不联网 |
 | `Esc` | 关窗口 |
 | `F12` / `Ctrl` + `Q` | 开发者工具 / 退出应用 |
 
@@ -281,3 +320,21 @@ nativeTheme.themeSource = 'dark';   // src/main.js（whenReady 里）
   `[hwk] 界面加载失败`。
 - **想直接看某个来源**：`npx electron . --origin=local`（只是这一次运行，不落盘）。
 - **冒烟失败**：看 `desktop/.smoke/` 里的截图（topbar / 首页 / 设置 / 班级工具箱四张）。
+
+## 英语听力音频包（`build/audio-pack.nsi`）
+
+主安装包**不带** 36MB 的听力 mp3（`extraResources` 里 `!class/data/english/**`），
+它用网盘免费 100MB 额度才放得下。音频单独一个扩展包：
+
+```bat
+:: 用 electron-builder 自带的 makensis（别用全局的，版本不一致）
+"%LOCALAPPDATA%\electron-builder\Cache\nsis-3.0.4.1\nsis-3.0.4.1-1mx3n\makensis.exe" ^
+  build\audio-pack.nsi
+:: 产物：release\JinSuper-811-AudioPack-1.0.0.exe（约 28MB）
+```
+
+- 装到哪：先从卸装表里找「有 `JinSuper.exe` 的 InstallLocation」，兜底
+  `%LOCALAPPDATA%\Programs\JinSuper`；找不到就报错让你先装套装。
+- 放哪：`<安装目录>\resources\site\class\data\english\`（= 离线副本里英语页要的路径）。
+- 卸载：独立卸载项（`HKCU\…\Uninstall\JinSuperAudioPack`），会把整个 `english` 目录删掉。
+- **重装客户端会覆盖 `resources\site`，音频包要再装一次** —— 下载页上写了。

@@ -16,7 +16,7 @@
  * （颜色、进度、热铁盒 CLI 自己的提示都保留），也免得把几百 KB 的
  * 上传日志攒在内存里。只有查状态那几条短命令用管道抓回来解析。
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -720,6 +720,39 @@ async function cmdHwk() {
 }
 
 /**
+ * `部署.cmd hwksync` —— 作业同步（apply → 部署 → 截图）
+ * ---------------------------------------------------
+ * 这是「另一条线」的入口：作业编辑器里录好的作业（微信下载的 hwk 目录 /
+ * 本机库）→ 写进站点 class/data/hwk/ → 部署 → 把作业页整页截图存到桌面。
+ *
+ * 实现一份在 build/hwk-sync.mjs：
+ *   node build/hwk-sync.mjs --from <hwk目录>
+ *   node build/hwk-sync.mjs --plan          只预检
+ *   node build/hwk-sync.mjs --no-deploy     只 apply + 截图
+ *   node build/hwk-sync.mjs --no-shot       只 apply + 部署
+ *
+ * 它不进 MENU / TUI：那两张表是「部署包括什么」的契约；这是独立功能。
+ */
+async function cmdHwkSync() {
+  const script = path.join(projectRoot, 'build', 'hwk-sync.mjs');
+  if (!fs.existsSync(script)) {
+    fail('缺文件：build/hwk-sync.mjs');
+    note('作业同步的实现跟着项目一起走，先把项目拉全。');
+    return 1;
+  }
+  const args = process.argv.slice(3);
+  return await new Promise((resolve) => {
+    const child = spawn(process.execPath, [script, ...args], {
+      cwd: projectRoot,
+      stdio: 'inherit',
+      env: { ...process.env, JINS_NO_TERM: '1' },
+    });
+    child.on('error', (e) => { fail('起不来作业同步：' + e.message); resolve(1); });
+    child.on('close', (code) => resolve(code == null ? 1 : code));
+  });
+}
+
+/**
  * `部署.cmd sync …` —— 跨网同步（和发布、备份一样，是**另一条线**）
  * ---------------------------------------------------
  * 学校那台机器只能上 Gitee，家里这台能上一切 —— 所以网站发布完之后还要
@@ -932,6 +965,7 @@ const COMMANDS = {
 const COMMANDS_EXTRA = {
   bakup: { desc: '备份整个项目源码到 JinSuperKitBakup', run: cmdBakup },
   hwk:   { desc: '录作业（class/data/hwk/，和控制台「作业数据」面板同一份实现）', run: cmdHwk },
+  hwksync: { desc: '作业同步：导入 → 部署 → 截图（默认存到桌面 HWK.tmp.png）', run: cmdHwkSync },
   sync:  { desc: '跨网同步（Gitee 镜像 / 收件箱 / U 盘；学校那台机器靠它取件）', run: cmdSync },
 };
 const ALL_COMMANDS = { ...COMMANDS, ...COMMANDS_EXTRA };
@@ -945,6 +979,7 @@ const ALIAS = {
   s: 'serve', st: 'status',
   backup: 'bakup', bak: 'bakup', bk: 'bakup',
   homework: 'hwk', 作业: 'hwk',
+  'hwk-sync': 'hwksync', hwkupload: 'hwksync', '作业同步': 'hwksync',
   同步: 'sync',
 };
 
@@ -1009,6 +1044,18 @@ function usage() {
     ['部署.cmd hwk --list', '看现在有哪几天'],
     ['部署.cmd hwk --dry-run', '只算不写'],
   ]) console.log(`    ${pad(a, 28)}${dim(d)}`);
+  console.log('');
+  console.log(bold('  另一个功能：作业同步（apply → 部署 → 截图）'));
+  console.log(dim('    把作业编辑器里录的作业（微信下载的 hwk 目录 / 本机库）写进'));
+  console.log(dim('    class\\data\\hwk\\，再跑一次 full，最后把作业页整页截图存到桌面。'));
+  console.log(dim('    来源比站点旧的稿子默认跳过（站点那份可能是后补的），--force 才覆盖。'));
+  for (const [a, d] of [
+    ['部署.cmd hwksync', '默认来源 → 导入 → 部署 → 截图'],
+    ['部署.cmd hwksync --from <目录>', '指定作业来源目录'],
+    ['部署.cmd hwksync --plan', '只预检（不写、不传、不截）'],
+    ['部署.cmd hwksync --no-deploy', '只导入 + 截图'],
+    ['部署.cmd hwksync --out <png>', '截图存到别处（默认 桌面\\HWK.tmp.png）'],
+  ]) console.log(`    ${pad(a, 40)}${dim(d)}`);
   console.log('');
   console.log(bold('  另一个功能：跨网同步'));
   console.log(dim('    学校那台机器只能上 Gitee —— 这条线把 dist/ 推成 Gitee 镜像'));

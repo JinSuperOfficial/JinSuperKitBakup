@@ -102,6 +102,14 @@
       <span>作业数据</span>
     </button>
 
+    <button class="nav-item" role="tab" id="tab-hwksync" data-view="hwksync" aria-controls="panel-hwksync" aria-selected="false" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/>
+        <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+      </svg>
+      <span>作业同步</span>
+    </button>
+
     <button class="nav-item" role="tab" id="tab-deploy" data-view="deploy" aria-controls="panel-deploy" aria-selected="false" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 3v12"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
@@ -601,6 +609,68 @@
       </div>
 
       <p class="note" id="hwkNote" hidden></p>
+    </section>
+
+    <!-- 作业同步：作业编辑器 → class/data/hwk/ → 部署 → 整页截图
+         和 `部署.sh hwksync` 同一个 build/hwk-sync.mjs，长任务走 jobs。 -->
+    <section class="panel" id="panel-hwksync" role="tabpanel" aria-labelledby="tab-hwksync" tabindex="0" hidden>
+      <header class="panel-head">
+        <div class="ph-left">
+          <h1>作业同步</h1>
+          <p class="ph-sub">
+            作业编辑器（微信下载的 hwk 目录 / 本机库）→ <code>class/data/hwk/</code> → 部署 →
+            把作业页整页截图存到桌面。和 <code>./部署.sh hwksync</code> 是同一份实现。
+          </p>
+        </div>
+        <div class="ph-right">
+          <button class="btn" id="hwkSyncReload">重新预检</button>
+          <button class="btn primary" id="hwkSyncRun">同步 → 上传 → 截图</button>
+        </div>
+      </header>
+
+      <div class="bar hwks-bar">
+        <label class="field hwk-grow"><span>来源目录</span>
+          <input class="input mono" id="hwkSyncFrom" spellcheck="false"
+                 placeholder="/mnt/e/.../msg/file/2026-10/hwk"></label>
+        <label class="field hwk-grow"><span>截图存到</span>
+          <input class="input mono" id="hwkSyncOut" spellcheck="false"
+                 placeholder="C:\Users\…\Desktop\HWK.tmp.png"></label>
+        <label class="chk"><input type="checkbox" id="hwkSyncForce"><span>覆盖较旧来源</span></label>
+      </div>
+
+      <div class="hwks-grid">
+        <div class="hwks-col">
+          <div class="dual-head">
+            <h2>逐天计划 <em class="mono" id="hwkSyncCounts"></em></h2>
+            <p class="hint">来源比站点旧的稿子默认跳过（站点那份可能是后补的）；勾「覆盖较旧来源」才盖。</p>
+          </div>
+          <ul class="alist" id="hwkSyncPlan"></ul>
+        </div>
+        <div class="hwks-col">
+          <div class="dual-head">
+            <h2>同步日志</h2>
+            <p class="hint">导入 → 部署 → 截图，一条龙；中止会先给子进程 Ctrl+C。</p>
+          </div>
+          <ol class="job-steps" id="hwkSyncSteps"></ol>
+          <pre class="job-log mono" id="hwkSyncLog" aria-live="polite"></pre>
+          <div class="job-foot">
+            <span class="mono" id="hwkSyncMeta">还没有跑过</span>
+            <button class="btn ghost" id="hwkSyncStop" hidden>中止</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hwks-shot" id="hwkSyncShotWrap" hidden>
+        <div class="dual-head">
+          <h2>最近一次截图</h2>
+          <p class="hint" id="hwkSyncShotMeta"></p>
+        </div>
+        <a id="hwkSyncShotLink" href="#" target="_blank" rel="noopener">
+          <img id="hwkSyncShot" alt="作业页整页截图">
+        </a>
+      </div>
+
+      <p class="note" id="hwkSyncNote" hidden></p>
     </section>
 
     <section class="panel" id="panel-deploy" role="tabpanel" aria-labelledby="tab-deploy" tabindex="0" hidden>

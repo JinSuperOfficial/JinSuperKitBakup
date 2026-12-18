@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-no-theme-ctl>
+<head>
+<meta charset="UTF-8">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="apple-touch-icon" href="../apple-touch-icon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="../lib/theme.js"></script>
+<title>随机抽选 · 八年(11)班</title>
+<!--
+  随机抽选 /class/random.html
+  ---------------------------------------------------------------------------
+  大屏舞台版：整页铺满投影 / 希沃，动态光束 + 极光 + 粒子 + 冲击波 + 逐字揭晓。
+  舞台本体在 class/random-stage.css + class/random-stage.js；同一份实现也被
+  dock/gen-html.mjs 内联进 class/pick.html 与 dock/out/随机抽选.html（单文件版）。
+
+  抽签规则（在 random-stage.js 里）：
+  · 随机源 crypto.getRandomValues（拒绝采样，避免取模偏差）；没有 crypto 才回落 Math.random
+  · 抽 n 个不重复的人：Fisher–Yates 取前 n 个
+  · 「不重复」勾上时，本轮抽过的人不再进池子；存在 localStorage['pick.drawn']，刷新还在
+  名单唯一来源：class/data/roster.json（和作业页留言板同一份，51 人）。
+  没有后端：热铁盒 / GitHub Pages / 桌面与安卓的离线副本行为完全一样。
+-->
+<style>
+  :root{
+    color-scheme:dark;
+
+    --bg:#07060B;
+    --paper:#14111D;
+    --paper-2:#1A1626;
+    --ink:#F8F3E9;
+    --ink-soft:#A9A2B8;
+    --ink-faint:#7C748A;
+    --olive:#A8B57C;
+    --clay:#FF7BD5;
+    --accent:#F6C667;
+    --accent-soft:rgba(246,198,103,.16);
+    --cta-bg:#F6C667;
+    --cta-bg-hover:#FFD98A;
+    --line:rgba(248,243,233,.14);
+    --line-soft:rgba(248,243,233,.08);
+    --shadow-2:rgba(0,0,0,.7);
+
+    --radius-xs:4px;
+    --radius-sm:6px;
+    --radius-md:8px;
+    --radius-lg:10px;
+    --radius-xl:12px;
+    --radius-pill:999px;
+
+    --serif:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,"Times New Roman",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  }
+
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  html,body{ min-height:100%; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.68;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{ color:var(--ink-soft); }
+  :focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:var(--radius-xs); }
+
+  .wrap{
+    position:relative;
+    min-height:100dvh;
+  }
+
+  /* 回工具箱：贴右上，舞台自己占满整屏 */
+  .wrap > .back{
+    position:fixed;
+    z-index:40;
+    top:max(14px, env(safe-area-inset-top));
+    right:max(14px, env(safe-area-inset-right));
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:9px 12px 9px 10px;
+    border:1px solid var(--line);
+    border-radius:var(--radius-pill);
+    background:rgba(7,6,11,.52);
+    color:var(--ink-soft);
+    font-size:12.5px;
+    line-height:1;
+    text-decoration:none;
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+    transition:color .16s ease, border-color .16s ease;
+  }
+  .wrap > .back:hover{ color:var(--ink); border-color:var(--accent); }
+  .wrap > .back svg{ width:14px; height:14px; flex:none; }
+
+  /* 账号头像：account.js 会插在 .back 前面，两个各占一角 */
+  .wrap > .hwa--back{
+    position:fixed;
+    z-index:41;
+    top:max(12px, env(safe-area-inset-top));
+    left:max(14px, env(safe-area-inset-left));
+    margin:0;
+  }
+
+  #pickStage{ min-height:100dvh; }
+
+  .ps-boot{
+    display:grid;
+    place-items:center;
+    min-height:100dvh;
+    margin:0;
+    color:var(--ink-faint);
+    font-size:12px;
+    letter-spacing:.24em;
+  }
+  .ps-noscript{
+    display:grid;
+    place-items:center;
+    min-height:100dvh;
+    margin:0;
+    padding:24px;
+    text-align:center;
+    color:var(--ink-soft);
+  }
+
+  /* 舞台接管整屏以后，站点页脚留在 DOM 里给 test-footer 与无脚本兜底，但不占画面 */
+  html.ps-ready .mf{ display:none !important; }
+
+  @media (max-width:767px){
+    .wrap > .back{
+      top:max(10px, env(safe-area-inset-top));
+      right:max(10px, env(safe-area-inset-right));
+      padding:8px 10px;
+      font-size:12px;
+    }
+    .wrap > .hwa--back{
+      top:max(9px, env(safe-area-inset-top));
+      left:max(10px, env(safe-area-inset-left));
+    }
+    .ps-boot{ font-size:11px; letter-spacing:.18em; }
+  }
+</style>
+<link rel="stylesheet" href="./random-stage.css">
+<link rel="stylesheet" href="../lib/account.css">
+<script src="../lib/account.js" defer></script>
+  <link rel="stylesheet" href="/lib/footer.css?v=84ad7fcc">
+</head>
+<body>
+<div class="wrap">
+
+  <a class="back" href="/class/index.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M15 5l-7 7 7 7"/>
+    </svg>
+    回 811 工具箱
+  </a>
+
+  <div id="pickStage" class="pick-stage" aria-label="随机抽选舞台">
+    <p class="ps-boot">正在点亮舞台…</p>
+    <noscript><p class="ps-noscript">这个舞台要 JavaScript 才能点亮。回工具箱看作业吧。</p></noscript>
+  </div>
+
+</div>
+
+<script src="./random-stage.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  var ROSTER_PATHS = ['./data/roster.json', '/class/data/roster.json', '/data/roster.json'];
+
+  function readNames(json){
+    var list = Array.isArray(json) ? json
+             : (json && Array.isArray(json.names) ? json.names : null);
+    return list ? list.filter(function(n){ return typeof n === 'string' && n.trim(); }) : [];
+  }
+
+  function loadRoster(){
+    var i = 0;
+    function next(){
+      if (i >= ROSTER_PATHS.length) return Promise.resolve([]);
+      var path = ROSTER_PATHS[i++];
+      return fetch(path, { cache: 'no-store' }).then(function(res){
+        if (!res || !res.ok) return next();
+        return res.text().then(function(text){
+          try{
+            /* roster.json 末尾偶尔有尾逗号（手改出来的），先清掉 */
+            var json = JSON.parse(String(text).replace(/,\s*([}\]])/g, '$1'));
+            var list = readNames(json);
+            return list.length ? list : next();
+          }catch(e){ return next(); }
+        });
+      }).catch(next);
+    }
+    return next();
+  }
+
+  function mount(list){
+    if (!window.PickStage){
+      var boot = document.querySelector('.ps-boot');
+      if (boot) boot.textContent = '舞台脚本没加载出来，刷新一次试试。';
+      return;
+    }
+    window.PickStage.mount({
+      root: '#pickStage',
+      names: list,
+      drawnKey: 'pick.drawn'
+    });
+  }
+
+  loadRoster().then(mount).catch(function(){ mount([]); });
+})();
+</script>
+
+  <!-- @footer:start · 由 build/gen-footer.mjs 生成，别手改 -->
+  <footer class="mf" role="contentinfo" aria-label="站点页脚">
+    <nav class="mf-cols" aria-label="JinSuper 站点导航">
+      <section class="mf-col">
+        <h2>核心产品<span>Products</span></h2>
+        <ul>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper Desktop</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper For Android</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper SmartDock</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper HomeworkEditor</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>平台与网络<span>Platforms</span></h2>
+        <ul>
+          <li><a href="https://www.jinsuper.cn" target="_blank" rel="noopener">JINSUPER CN</a></li>
+          <li><a href="https://github.jinsuper.cn" target="_blank" rel="noopener">JINSUPER Global</a></li>
+          <li><a href="https://jinsuper.cn" target="_blank" rel="noopener">JinSuper SYNC</a></li>
+          <li><a href="https://demo.jinsuper.cn" target="_blank" rel="noopener">JinSuper DEMO</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>AI 与开发者服务<span>Developer &amp; API</span></h2>
+        <ul>
+          <li><a href="https://tts.jinsuper.cn" target="_blank" rel="noopener">JinSuper Text-to-Speech</a></li>
+          <li><a href="https://tts.jinsuper.cn/v1" target="_blank" rel="noopener">JinSuper TTS API Server</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>开源项目<span>Open Source</span></h2>
+        <ul>
+          <li><a href="https://github.com/JinSuperOfficial/Line-Bridge" target="_blank" rel="noopener">Line Bridge (Game Software)</a></li>
+          <li><a href="https://github.com/JinSuperOfficial/better-theme" target="_blank" rel="noopener">BetterThemeSkills (Agent Productions)</a></li>
+          <li><a href="https://github.com/JinSuperOfficial/" target="_blank" rel="noopener">其他产品</a></li>
+        </ul>
+      </section>
+    </nav>
+
+    <div class="mf-legal">
+      <p>
+        ©Copyright 2026 金旭 (JinSuper™ Productions). All Rights Reserved.
+        <span class="mf-sep" aria-hidden="true">·</span>
+        <a href="/docs/terms.html">用户协议</a>
+      </p>
+    </div>
+  </footer>
+  <!-- @footer:end -->
+
+</body>
+</html>

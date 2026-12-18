@@ -29,8 +29,10 @@ const { app, BaseWindow, WebContentsView, ipcMain, shell, Menu, screen, dialog, 
 const { ORIGINS, NAV, DEFAULT_ORIGIN, getOrigin, buildChain } = require('./origins');
 const store = require('./settings-store');
 const localServer = require('./local-server');
-const { modeFromArgv, getMode } = require('./modes');
+const { modeFromArgv, getMode, pageFromArgv } = require('./modes');
 const { createHwkStore } = require('./hwk-store');
+const { applyToSite } = require('./hwk-apply');
+const { loadBuildLib } = require('./lib-path');
 const { createSyncService } = require('./sync');
 
 const APP_TITLE = 'JinSuper 百宝箱';
@@ -59,6 +61,11 @@ const ARG_ORIGIN = (() => {
   const id = hit ? hit.slice('--origin='.length) : '';
   return ORIGINS.some((o) => o.id === id) ? id : null;
 })();
+
+/** `--page=<站内路径>`：这次启动先打开哪一页（smart_dock 的「作业 / 随机抽选」
+    按钮就是这么叫起本程序的 —— 学校那台机器连不上站点，不能开网址）。
+    认不出 / 没给 = 首页。 */
+const START_PATH = pageFromArgv(process.argv);
 
 /* 对 Cloudflare 之类的网关来说，带 Electron 字样的 UA 更容易被拦；
    站点自己的广告/统计脚本也更愿意相信一个普通 Chrome。 */
@@ -182,9 +189,9 @@ function loadUrl(url) {
   });
 }
 
-/** 从某个来源开始打开首页（会按设置依次回落） */
-function openOrigin(startId) {
-  intendedPath = '/';
+/** 从某个来源开始打开某一页（默认首页；`--page=` 会把它换成别的路径），按设置依次回落 */
+function openOrigin(startId, startPath) {
+  intendedPath = startPath || '/';
   chain = buildChain(settings, startId);
   lastError = null;
   nextInChain();
@@ -365,7 +372,7 @@ function createWindow() {
   topbarView.webContents.once('did-finish-load', () => {
     layout();
     if (SHOW_WINDOWS) win.show();
-    openOrigin(ARG_ORIGIN || settings.originId);
+    openOrigin(ARG_ORIGIN || settings.originId, START_PATH);
     pushState();
   });
   topbarView.webContents.on('did-finish-load', pushState);
@@ -507,7 +514,6 @@ function createHomeworkWindow() {
     if (input.type !== 'keyDown') return;
     const mod = process.platform === 'darwin' ? input.meta : input.control;
     if (mod && input.key === 'q') { event.preventDefault(); app.quit(); }
-    if (input.key === 'Escape') { event.preventDefault(); hwkWin.close(); }
     if (input.key === 'F12') { event.preventDefault(); wc.toggleDevTools(); }
   });
   hwkWin.on('resize', hwkLayout);
@@ -572,6 +578,22 @@ async function handleHwkAction(action, payload) {
       } catch (e) {
         return { ok: false, error: String(e && e.message ? e.message : e), state: await st.list() };
       }
+    }
+    case 'apply': {
+      /* 「应用」= 把本机作业写进内置静态站点副本（离线浏览 / 打包时看到的就是这份），
+         再重建那两个清单。目标目录走 localServer.siteRoot()：
+         没做过「云端同步」更新时就是 <安装目录>/resources/site。 */
+      const siteRoot = localServer.siteRoot();
+      const res = await applyToSite({
+        storeDir: st.dir,
+        siteRoot,
+        loadIndexLib: () => loadBuildLib('hwk-index.mjs'),
+      });
+      if (res.ok) {
+        console.log('[hwk] 应用：' + res.copied.length + ' 份写到 ' + res.dir
+          + '（清单改动：' + (res.manifests.join('、') || '无') + '）');
+      }
+      return { ...res, siteRoot, state: await st.list() };
     }
     case 'syncState':
       return sy.state();
@@ -772,6 +794,23 @@ function onKey(event, input) {
 function toggleFullScreen() {
   if (!win) return;
   win.setFullScreen(!win.isFullScreen());
+}
+
+/** 在当前来源里换一页（`--page=` 用；来源还是原来那个，不重置回落链） */
+async function goToPath(p) {
+  if (!pageView || !p) return;
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  if (currentOriginId === 'local' && !localServer.url()) {
+    await localServer.ensure().catch(() => {});
+  }
+  intendedPath = p;
+  chain = [];
+  const url = targetUrl(currentOriginId, p);
+  if (url) loadUrl(url);
 }
 
 async function handleAction(action, payload) {
@@ -1037,6 +1076,10 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_e, argv) => {
     /* 第二个快捷方式点开时，argv 里带着它的 --app=…：开（或聚焦）对应那个窗口 */
     openModeWindow(modeFromArgv(argv));
+    /* smart_dock 的「作业 / 随机抽选」按钮 = 再启动一次本程序并带 --page=…
+       程序已经在跑的时候，把现有窗口导到那一页（不另开窗口）。 */
+    const page = pageFromArgv(argv);
+    if (page && APP_MODE !== 'homework') goToPath(page).catch(() => {});
   });
 
   app.setAppUserModelId('xyz.jinsuper.desktop');

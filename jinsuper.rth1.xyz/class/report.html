@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="apple-touch-icon" href="../apple-touch-icon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="../lib/theme.js"></script>
+<title>作业报表 · 八年(11)班</title>
+<!--
+  作业报表 /class/report.html —— 长得像 GitHub 的年度报表
+  ---------------------------------------------------------------------------
+  数据只有一处来源：class/data/hwk/*.json（作业编辑器按字段写出来的那些天）。
+    · 顶上几张数字卡：天作业 / 条数 / 科目数 / 平均每天 / 最忙的一天 / 留得最多
+    · 中间是「贡献图」式热力图：一列一周、一行一天，颜色深浅 = 那天的作业条数
+    · 下面各科明细（可搜、点开看它哪天留过）+ 每周分布
+  范围切换（全部 / 30 天 / 7 天）三个按钮，数字和图一起变。
+
+  不读勾选状态、不算完成率 —— 那是作业页自己（localStorage）的事，
+  在这儿重算一遍哈希迟早走样。纯静态：热铁盒 / GitHub Pages / 离线副本都能跑。
+-->
+<style>
+  :root{
+    color-scheme:light;
+
+    /* ---------- 圆角（theme-plus：≤12px；按钮/输入框 8，卡片 10） ---------- */
+    --radius-xs:4px;
+    --radius-sm:6px;
+    --radius-md:8px;
+    --radius-lg:10px;
+    --radius-xl:12px;
+    --radius-pill:999px;
+    --radius-control:var(--radius-md);
+    --radius-card:var(--radius-lg);
+    --radius-badge:var(--radius-sm);
+    --radius-dot:var(--radius-pill);
+
+    --bg:#F8F3EC;
+    --paper:#FFFCF7;
+    --paper-2:#FBF6EE;
+    --ink:#2E2A26;
+    --ink-soft:#6B635A;
+    --ink-faint:#9A9188;
+    --oak:#8D6959;
+    --olive:#8E9867;
+    --clay:#D97757;
+    --line:rgba(46,42,38,.12);
+    --line-soft:rgba(46,42,38,.07);
+    --track:rgba(46,42,38,.08);
+    --accent:#3964FE;
+    --accent-rgb:57,100,254;
+    --shadow-1:rgba(46,42,38,.05);
+    --shadow-2:rgba(46,42,38,.34);
+
+    /* 热力图 5 档（0 = 没有作业） */
+    --hm-0:#EFE9DF;
+    --hm-1:rgba(57,100,254,.20);
+    --hm-2:rgba(57,100,254,.40);
+    --hm-3:rgba(57,100,254,.62);
+    --hm-4:rgba(57,100,254,.88);
+
+    --serif:"Songti SC","Noto Serif SC",Georgia,"Times New Roman",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Courier New",monospace;
+  }
+  :root[data-appearance="dark"]{
+    color-scheme:dark;
+    --bg:#14120E;
+    --paper:#1B1916;
+    --paper-2:#221F1A;
+    --ink:#EDE7DF;
+    --ink-soft:#A29A8E;
+    --ink-faint:#7A736A;
+    --oak:#B89B85;
+    --olive:#A8B57C;
+    --clay:#E88B6D;
+    --line:rgba(237,231,223,.14);
+    --line-soft:rgba(237,231,223,.08);
+    --track:rgba(237,231,223,.10);
+    --accent:#8CA0FF;
+    --accent-rgb:140,160,255;
+    --shadow-1:rgba(0,0,0,.30);
+    --shadow-2:rgba(0,0,0,.60);
+
+    --hm-0:#242220;
+    --hm-1:rgba(140,160,255,.22);
+    --hm-2:rgba(140,160,255,.42);
+    --hm-3:rgba(140,160,255,.66);
+    --hm-4:rgba(140,160,255,.92);
+  }
+
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.68;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background:
+      radial-gradient(1000px 540px at 10% -10%, rgba(57,100,254,.10), transparent 62%),
+      radial-gradient(820px 460px at 92% 0%, rgba(192,138,62,.08), transparent 60%);
+  }
+  a{ color:var(--oak); }
+  :focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:var(--radius-xs); }
+
+  .wrap{
+    max-width:940px;
+    margin:0 auto;
+    padding:clamp(20px,4vw,44px) clamp(16px,4vw,30px) clamp(40px,7vw,70px);
+  }
+
+  .back{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    margin-bottom:16px;
+    font-size:13px;
+    color:var(--ink-soft);
+    text-decoration:none;
+  }
+  .back:hover{ color:var(--ink); }
+  .back svg{ width:14px;height:14px; }
+
+  .top{ display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; }
+  .kicker{
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    margin:0 0 8px;
+    font-size:11px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:var(--oak);
+  }
+  .kicker::before{ content:""; width:26px;height:1px;background:var(--clay); flex:none; }
+
+  h1{
+    margin:0 0 6px;
+    font-family:var(--serif);
+    font-weight:500;
+    font-size:clamp(26px,5vw,36px);
+    line-height:1.2;
+    letter-spacing:-.01em;
+  }
+  .sub{ margin:0; max-width:56ch; color:var(--ink-soft); font-size:13.5px; }
+
+  /* ---------- 范围切换 ---------- */
+  .ranges{
+    display:inline-flex;
+    gap:2px;
+    margin-left:auto;
+    padding:3px;
+    border:1px solid var(--line);
+    border-radius:var(--radius-control);
+    background:var(--paper-2);
+  }
+  .ranges button{
+    min-height:30px;
+    padding:0 12px;
+    border:0;
+    border-radius:var(--radius-sm);
+    background:transparent;
+    color:var(--ink-soft);
+    font-family:inherit;
+    font-size:13px;
+    cursor:pointer;
+  }
+  .ranges button:hover{ color:var(--ink); }
+  .ranges button[aria-pressed="true"]{
+    background:var(--paper);
+    color:var(--ink);
+    box-shadow:0 1px 2px var(--shadow-1);
+    font-weight:600;
+  }
+
+  /* ---------- 数字卡 ---------- */
+  .stats{
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:10px;
+    margin:22px 0 0;
+    padding:0;
+    list-style:none;
+  }
+  .stats li{
+    padding:13px 14px;
+    border:1px solid var(--line);
+    border-radius:var(--radius-card);
+    background:var(--paper);
+  }
+  .stats b{
+    display:block;
+    font-family:var(--serif);
+    font-size:30px;
+    font-weight:500;
+    line-height:1.1;
+    letter-spacing:-.01em;
+  }
+  .stats b small{ font-family:var(--sans); font-size:12px; color:var(--ink-soft); margin-left:3px; }
+  .stats span{ font-size:12.5px; color:var(--ink-soft); }
+
+  /* ---------- 卡片骨架 ---------- */
+  .card{
+    margin-top:14px;
+    padding:16px 18px 18px;
+    border:1px solid var(--line);
+    border-radius:var(--radius-card);
+    background:var(--paper);
+    box-shadow:0 1px 2px var(--shadow-1), 0 22px 46px -40px var(--shadow-2);
+  }
+  .card-head{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    flex-wrap:wrap;
+    margin:0 0 12px;
+  }
+  .card-head h2{
+    margin:0;
+    font-family:var(--serif);
+    font-weight:500;
+    font-size:17px;
+  }
+  .card-head .hint{ font-size:12px; color:var(--ink-faint); }
+
+  /* ---------- 热力图 ---------- */
+  .hm-scroll{ overflow-x:auto; overflow-y:hidden; padding-bottom:2px; }
+  .hm{ display:inline-flex; gap:6px; align-items:flex-start; }
+  .hm-days{
+    display:grid;
+    grid-template-rows:repeat(7, 15px);
+    gap:4px;
+    padding-top:18px;              /* 和月份那一行对齐 */
+    font-size:10px;
+    color:var(--ink-faint);
+  }
+  .hm-days span{ line-height:15px; height:15px; }
+  .hm-main{ --hm-cell:15px; --hm-gap:4px; }
+  .hm-months{
+    display:grid;
+    grid-auto-flow:column;
+    grid-auto-columns:calc(var(--hm-cell) + var(--hm-gap));
+    height:16px;
+    font-size:10px;
+    color:var(--ink-faint);
+    white-space:nowrap;
+  }
+  .hm-months span{ overflow:visible; }
+  .hm-grid{
+    display:grid;
+    grid-template-rows:repeat(7, var(--hm-cell));
+    grid-auto-flow:column;
+    grid-auto-columns:var(--hm-cell);
+    gap:var(--hm-gap);
+  }
+  .hm-cell{
+    width:var(--hm-cell);
+    height:var(--hm-cell);
+    border-radius:2px;
+    background:var(--hm-0);
+    outline:1px solid transparent;
+  }
+  .hm-cell.l0{ background:var(--hm-0); }
+  .hm-cell.l1{ background:var(--hm-1); }
+  .hm-cell.l2{ background:var(--hm-2); }
+  .hm-cell.l3{ background:var(--hm-3); }
+  .hm-cell.l4{ background:var(--hm-4); }
+  .hm-cell.pad{ background:transparent; }
+  .hm-cell:hover{ outline-color:var(--ink-faint); }
+  .hm-legend{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    justify-content:flex-end;
+    margin:10px 0 0;
+    font-size:11px;
+    color:var(--ink-faint);
+  }
+  .hm-legend i{
+    width:15px;height:15px;
+    border-radius:2px;
+    display:inline-block;
+  }
+  .hm-legend i.l0{ background:var(--hm-0); }
+  .hm-legend i.l1{ background:var(--hm-1); }
+  .hm-legend i.l2{ background:var(--hm-2); }
+  .hm-legend i.l3{ background:var(--hm-3); }
+  .hm-legend i.l4{ background:var(--hm-4); }
+
+  /* ---------- 科目明细 ---------- */
+  .find{
+    margin-left:auto;
+    display:flex;
+    align-items:center;
+    gap:7px;
+    padding:0 10px;
+    min-height:34px;
+    border:1px solid var(--line);
+    border-radius:var(--radius-control);
+    background:var(--paper-2);
+  }
+  .find svg{ width:14px;height:14px; color:var(--ink-soft); flex:none; }
+  .find input{
+    width:clamp(88px,24vw,170px);
+    padding:0;border:0;background:transparent;
+    color:var(--ink); font-family:inherit; font-size:13.5px;
+  }
+  .find input:focus{ outline:none; }
+  .find:focus-within{ border-color:var(--accent); }
+
+  .rows{ margin:0; padding:0; list-style:none; }
+  .row{
+    display:grid;
+    grid-template-columns:minmax(64px,92px) minmax(0,1fr) auto;
+    gap:12px;
+    align-items:center;
+    width:100%;
+    padding:10px 2px;
+    border:0;
+    border-top:1px solid var(--line-soft);
+    background:transparent;
+    color:inherit;
+    font-family:inherit;
+    font-size:14px;
+    text-align:left;
+    cursor:pointer;
+  }
+  .row:first-child{ border-top:0; }
+  .row:hover{ background:var(--paper-2); }
+  .row[aria-expanded="true"]{ background:var(--paper-2); }
+  .row-name{ font-weight:600; display:flex; align-items:center; gap:7px; min-width:0; }
+  .row-name span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dot{
+    width:8px;height:8px;flex:none;
+    border-radius:var(--radius-dot);
+    background:var(--c,var(--olive));
+  }
+  .track{
+    position:relative; height:8px;
+    border-radius:var(--radius-xs);
+    background:var(--track);
+    overflow:hidden;
+  }
+  .fill{
+    position:absolute; left:0; top:0; bottom:0;
+    border-radius:var(--radius-xs);
+    background:var(--c,var(--olive));
+    opacity:.8;
+  }
+  .row-num{
+    text-align:right;
+    font-variant-numeric:tabular-nums;
+    color:var(--ink-soft);
+    font-size:12.5px;
+    white-space:nowrap;
+  }
+  .row-num b{ color:var(--ink); font-weight:600; }
+
+  .detail{
+    padding:2px 4px 12px;
+    border-top:1px dashed var(--line);
+  }
+  .detail[hidden]{ display:none; }
+  .detail p{ margin:9px 0 0; font-size:12.5px; color:var(--ink-soft); }
+  .days{
+    display:flex; flex-wrap:wrap; gap:6px;
+    margin:9px 0 0; padding:0; list-style:none;
+  }
+  .days li{
+    padding:2px 9px;
+    border:1px solid var(--line);
+    border-radius:var(--radius-badge);
+    background:var(--paper);
+    font-size:11.5px;
+    color:var(--ink-soft);
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* ---------- 每周 ---------- */
+  .weeks{
+    display:flex;
+    align-items:flex-end;
+    gap:6px;
+    min-height:92px;
+    padding:6px 0 0;
+  }
+  .wk{
+    flex:1; min-width:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:5px;
+  }
+  .wk-v{ font-size:10.5px; font-weight:600; color:var(--ink-soft); line-height:1; font-variant-numeric:tabular-nums; }
+  .wk-bar{
+    display:block;
+    width:min(100%, 30px);
+    height:var(--h,6px);
+    min-height:6px;
+    border-radius:var(--radius-xs) var(--radius-xs) 0 0;
+    background:var(--accent);
+    opacity:.55;
+  }
+  .wk-n{ font-size:10.5px; color:var(--ink-faint); line-height:1; font-variant-numeric:tabular-nums; }
+
+  .state{
+    margin:16px 0 0;
+    padding:13px 15px;
+    border:1px dashed var(--line);
+    border-radius:var(--radius-card);
+    font-size:13px;
+    color:var(--ink-soft);
+  }
+  .state[hidden]{ display:none; }
+
+  .foot{
+    margin:26px 0 0;
+    padding-top:14px;
+    border-top:1px solid var(--line);
+    font-size:12.5px;
+    line-height:1.9;
+    color:var(--ink-soft);
+  }
+  .foot code{
+    font-family:var(--mono);
+    font-size:11.5px;
+    padding:1px 5px;
+    border-radius:var(--radius-xs);
+    background:var(--paper-2);
+    border:1px solid var(--line-soft);
+  }
+
+  /* ---------- 类型 / 平均 / 图表入口 ---------- */
+  .to-charts{
+    display:inline-flex; align-items:center; gap:6px;
+    height:36px; padding:0 12px; margin-left:10px;
+    border:1px solid var(--line); border-radius:var(--radius-md);
+    color:var(--oak); text-decoration:none; font-size:13px;
+    background:var(--paper); white-space:nowrap;
+  }
+  .to-charts svg{ width:15px; height:15px; }
+  .to-charts:hover{ border-color:var(--accent); color:var(--accent); }
+
+  .type-list{ display:flex; flex-direction:column; gap:11px; }
+  .type-row{
+    display:grid;
+    grid-template-columns:minmax(72px,96px) minmax(0,1fr) auto auto;
+    gap:10px; align-items:center;
+  }
+  .type-row .t-name{ font-weight:600; font-size:14px; }
+  .type-row .t-bar{ height:8px; border-radius:var(--radius-pill); background:var(--track); overflow:hidden; }
+  .type-row .t-bar i{ display:block; height:100%; border-radius:inherit; }
+  .type-row .t-n{ text-align:right; font-size:13px; font-variant-numeric:tabular-nums; }
+  .type-row .t-meta{ grid-column:2 / -1; margin-top:-2px; font-size:12px; color:var(--ink-faint); }
+  .type-row .t-w{
+    display:inline-flex; align-items:center; gap:4px;
+    font-size:12px; color:var(--ink-faint); white-space:nowrap;
+  }
+  .type-row .t-w input{
+    width:58px; padding:4px 5px; font:inherit; font-size:12.5px;
+    color:var(--ink); background:var(--paper-2);
+    border:1px solid var(--line); border-radius:var(--radius-xs);
+    font-variant-numeric:tabular-nums;
+  }
+  .type-row .t-w input:focus{ outline:none; border-color:var(--accent); }
+
+  .avg-scroll{ overflow-x:auto; }
+  .avg-table table{ width:100%; border-collapse:collapse; min-width:560px; }
+  .avg-table th, .avg-table td{
+    text-align:left; padding:9px 10px; border-bottom:1px solid var(--line-soft);
+    vertical-align:top; font-size:13.5px;
+  }
+  .avg-table th{ font-size:12px; color:var(--ink-faint); font-weight:600; letter-spacing:.04em; }
+  .avg-table td.num{ white-space:nowrap; font-variant-numeric:tabular-nums; font-family:var(--mono); }
+  .avg-table .how{ color:var(--ink-soft); font-size:12.5px; line-height:1.55; }
+  .avg-note{ margin:10px 2px 0; font-size:12.5px; color:var(--ink-faint); }
+
+  @media (max-width:767px){
+    .stats{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .stats b{ font-size:26px; }
+    .ranges{ margin-left:0; }
+    .row{ grid-template-columns:minmax(56px,76px) minmax(0,1fr) auto; gap:9px; }
+  }
+  @media (max-width:400px){
+    .stats{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .stats li{ padding:11px 10px; }
+    .find{ width:100%; margin-left:0; }
+    .find input{ width:100%; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+</style>
+<link rel="stylesheet" href="../lib/account.css">
+<script src="../lib/account.js" defer></script>
+  <link rel="stylesheet" href="/lib/footer.css?v=84ad7fcc">
+</head>
+<body>
+<div class="wrap">
+
+  <a class="back" href="/class/index.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M15 5l-7 7 7 7"/>
+    </svg>
+    回 811 工具箱
+  </a>
+
+  <header class="top">
+    <div>
+      <p class="kicker">Class 8-11 · Report</p>
+      <h1>作业报表</h1>
+      <p class="sub">
+        从开学到现在：每天留了多少、哪一科最勤、一周里哪天最忙。
+        数字全部来自 <code>class/data/hwk/</code> 里每份记录的科目字段。
+      </p>
+    </div>
+    <div class="ranges" role="group" aria-label="时间范围">
+      <button type="button" data-range="all" aria-pressed="true">全部</button>
+      <button type="button" data-range="30" aria-pressed="false">30 天</button>
+      <button type="button" data-range="7" aria-pressed="false">7 天</button>
+    </div>
+    <a class="to-charts" href="/class/charts.html" title="条形 / 扇形 / 频数直方图 / 箱线图">
+      图表
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-7"/></svg>
+    </a>
+  </header>
+
+  <ul class="stats" id="stats">
+    <li><b>—</b><span>天作业</span></li>
+    <li><b>—</b><span>条作业</span></li>
+    <li><b>—</b><span>个科目</span></li>
+    <li><b>—</b><span>平均每天</span></li>
+    <li><b>—</b><span>最忙的一天</span></li>
+    <li><b>—</b><span>留得最多</span></li>
+  </ul>
+
+  <p class="state" id="state" hidden></p>
+
+  <section class="card" aria-labelledby="hmTitle">
+    <div class="card-head">
+      <h2 id="hmTitle">作业热力图</h2>
+      <span class="hint" id="hmHint">一格 = 一天，颜色越深 = 那天作业条数越多</span>
+    </div>
+    <div class="hm-scroll" id="hmWrap">
+      <div class="hm">
+        <div class="hm-days" aria-hidden="true">
+          <span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span>
+        </div>
+        <div class="hm-main">
+          <div class="hm-months" id="hmMonths"></div>
+          <div class="hm-grid" id="hmGrid" role="img" aria-labelledby="hmHint"></div>
+        </div>
+      </div>
+    </div>
+    <p class="hm-legend"><span>少</span>
+      <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>
+      <span>多</span>
+    </p>
+  </section>
+
+  <section class="card" aria-labelledby="subTitle">
+    <div class="card-head">
+      <h2 id="subTitle">各科明细</h2>
+      <span class="hint">点一科看它哪天留过</span>
+      <label class="find">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 21 21"/>
+        </svg>
+        <input type="search" id="find" placeholder="找科目…" aria-label="按科目名查找" autocomplete="off">
+      </label>
+    </div>
+    <ul class="rows" id="subjects"></ul>
+    <p class="state" id="empty" hidden>还没有数据。</p>
+  </section>
+
+  <section class="card" aria-labelledby="wkTitle">
+    <div class="card-head">
+      <h2 id="wkTitle">每周留了几次</h2>
+      <span class="hint">按 ISO 周（周一开始）</span>
+    </div>
+    <div class="weeks" id="weeks"></div>
+    <p class="state" id="weekEmpty" hidden>数据太少，画不出每周分布。</p>
+  </section>
+
+  <section class="card" aria-labelledby="typeTitle">
+    <div class="card-head">
+      <h2 id="typeTitle">各类型作业</h2>
+      <span class="hint">按标记行归类；认不出的算「普通文字」；权重默认 1，可手动改</span>
+    </div>
+    <div class="type-list" id="typeStats"></div>
+  </section>
+
+  <section class="card" aria-labelledby="avgTitle">
+    <div class="card-head">
+      <h2 id="avgTitle">平均数与加权平均</h2>
+      <span class="hint" id="avgHint">加权 = 按「类型权重」加权（默认都是 1，可在上一张卡里改）</span>
+    </div>
+    <div class="avg-table" id="avgStats"></div>
+  </section>
+
+  <p class="foot">
+    口径：<b>天数</b> = 有多少天的记录里出现了这一科；<b>条</b> = 这一科正文的非空行数
+    （和作业页一行一条的拆法一致；热力图按「那一天所有科目的条数之和」上色）。<br>
+    勾选状态与完成率在作业页本机（<code>localStorage</code>），这里不读、不重算 —— 少一份会走样的实现。<br>
+    数据：<code>class/data/hwk/*.json</code> · 目录 <code>class/data/hwk/index.json</code>。
+  </p>
+
+</div>
+
+<script src="hwk-markup.js?v=1"></script>
+<script src="hwk-stats.js?v=1"></script>
+<script>
+(function(){
+  'use strict';
+
+  const IDX_PATHS = ['./data/hwk/index.json', '/class/data/hwk/index.json', '/data/hwk/index.json'];
+  const DIRS      = ['./data/hwk/', '/class/data/hwk/', '/data/hwk/'];
+
+  /* 保留字：和作业页一致（INLINE_RESERVED + 笔记）。改一处记得跟着改，
+     build/test-class-pages.mjs 会比对 */
+  const RESERVED = ['id','date','title','bg','name','file','subjects','notesId','eggId',
+                    'homework','notes','egg','彩蛋','笔记'];
+
+  /* 固定五科 + 别名（记录里写 chinese / yuwen 也算语文） */
+  const BASE = [
+    { name:'语文', keys:['语文','chinese','yuwen'] },
+    { name:'数学', keys:['数学','math','shuxue'] },
+    { name:'英语', keys:['英语','english','yingyu'] },
+    { name:'科学', keys:['科学','science','kexue'] },
+    { name:'社会', keys:['社会','social','shehui'] }
+  ];
+
+  const RAMP = [8, 24, 40, 96, 142, 168, 196, 212, 246, 288, 320, 344];
+
+  const elStats   = document.getElementById('stats');
+  const elState   = document.getElementById('state');
+  const elGrid    = document.getElementById('hmGrid');
+  const elMonths  = document.getElementById('hmMonths');
+  const elSubs    = document.getElementById('subjects');
+  const elEmpty   = document.getElementById('empty');
+  const elFind    = document.getElementById('find');
+  const elWeeks   = document.getElementById('weeks');
+  const elWeekEmpty = document.getElementById('weekEmpty');
+  const elHmHint  = document.getElementById('hmHint');
+
+  let records = [];        /* 全部记录，新的在前 */
+  let range   = 'all';
+  let openName = '';
+
+  /* 类型权重：默认 1，可在「各类型作业」里手动改；加权平均用它 */
+  const WEIGHT_KEY = 'hwk.stats.weights.v1';
+  function loadWeights(){
+    try {
+      const raw = localStorage.getItem(WEIGHT_KEY);
+      const obj = raw ? JSON.parse(raw) : {};
+      return (obj && typeof obj === 'object') ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function saveWeights(obj){
+    try { localStorage.setItem(WEIGHT_KEY, JSON.stringify(obj)); } catch (e) { /* 隐私模式也不挡 */ }
+  }
+  let weights = loadWeights();
+  function weightOf(type){
+    const w = Number(weights[type]);
+    return isFinite(w) && w >= 0 ? w : 1;
+  }
+
+  function pad2(n){ return n < 10 ? '0' + n : String(n); }
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[c]));
+  }
+  function hueOf(name){
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
+    return RAMP[h % RAMP.length];
+  }
+  function colorOf(name){ return 'hsl(' + hueOf(name) + ' 42% 52%)'; }
+
+  async function getJSON(url){
+    const res = await fetch(url, { cache:'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return JSON.parse(String(await res.text()).replace(/,\s*([}\]])/g, '$1'));
+  }
+  async function firstJSON(paths){
+    let lastErr = null;
+    for (const url of paths){
+      try { return await getJSON(url); } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('读不到');
+  }
+
+  /* 一行 = 一条：同作业页 splitLines（也认被转义成字面量的 \n） */
+  function splitLines(v){
+    if (Array.isArray(v)) return v.reduce((a, x) => a.concat(splitLines(x)), []);
+    if (v === null || v === undefined) return [];
+    return String(v).replace(/\\n/g, '\n').split(/\r?\n/)
+      .map((s) => s.trim()).filter(Boolean);
+  }
+  function canon(key){
+    const lower = String(key).toLowerCase();
+    for (const b of BASE) if (b.keys.indexOf(lower) !== -1) return b.name;
+    return String(key);
+  }
+  function subjectsOf(rec){
+    if (!rec || typeof rec !== 'object') return [];
+    const body = (rec.homework && typeof rec.homework === 'object') ? rec.homework : rec;
+    const out = [];
+    Object.keys(body).forEach((k) => {
+      if (RESERVED.indexOf(k) !== -1) return;
+      const lines = splitLines(body[k]);
+      if (!lines.length) return;
+      out.push({ name: canon(k), lines: lines.length });
+    });
+    return out;
+  }
+
+  function isoWeek(dateStr){
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+    if (!m) return '';
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    const day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day);
+    const year = d.getUTCFullYear();
+    const start = new Date(Date.UTC(year, 0, 1));
+    const week = Math.ceil((((d - start) / 86400000) + 1) / 7);
+    return year + '-W' + pad2(week);
+  }
+
+  /* ---------- 范围 ---------- */
+  function todayStr(){
+    const d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function cutoffDate(){
+    if (range === 'all') return '';
+    const n = range === '30' ? 30 : 7;
+    const d = new Date();
+    d.setDate(d.getDate() - (n - 1));
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function inRange(rec){
+    const cut = cutoffDate();
+    return !cut || String(rec.date || '') >= cut;
+  }
+
+  /* ---------- 派生统计 ---------- */
+  function aggregate(list){
+    const byDay = Object.create(null);
+    const bySubject = Object.create(null);
+    let items = 0;
+    list.forEach((rec) => {
+      const subs = subjectsOf(rec);
+      const dayItems = subs.reduce((n, s) => n + s.lines, 0);
+      items += dayItems;
+      byDay[rec.date] = { items: dayItems, subjects: subs.length, title: rec.title || '' };
+      subs.forEach((s) => {
+        if (!bySubject[s.name]) bySubject[s.name] = { name: s.name, days: [], lines: 0 };
+        bySubject[s.name].days.push({ date: rec.date, title: rec.title || '' });
+        bySubject[s.name].lines += s.lines;
+      });
+    });
+    const subjects = Object.keys(bySubject).map((k) => bySubject[k]);
+    subjects.forEach((r) => r.days.sort((a, b) => String(b.date).localeCompare(String(a.date))));
+    subjects.sort((a, b) => b.lines - a.lines || b.days.length - a.days.length ||
+      a.name.localeCompare(b.name));
+    return { byDay, subjects, items };
+  }
+
+  /* ---------- 数字卡 ---------- */
+  function renderStats(list, agg){
+    const days = list.length;
+    const items = agg.items;
+    const subCount = agg.subjects.length;
+    const avg = days ? (items / days).toFixed(1) : '0';
+
+    let busiest = null;
+    Object.keys(agg.byDay).forEach((d) => {
+      const v = agg.byDay[d];
+      if (!busiest || v.items > busiest.items) busiest = { date: d, items: v.items };
+    });
+    const top = agg.subjects[0];
+
+    elStats.innerHTML =
+      '<li><b>' + days + '<small>天</small></b><span>作业天数</span></li>' +
+      '<li><b>' + items + '<small>条</small></b><span>作业条数</span></li>' +
+      '<li><b>' + subCount + '<small>科</small></b><span>科目数</span></li>' +
+      '<li><b>' + avg + '<small>条</small></b><span>平均每天</span></li>' +
+      '<li><b>' + (busiest ? esc(busiest.date.slice(5)) : '—') + '</b><span>最忙的一天' +
+        (busiest ? '（' + busiest.items + ' 条）' : '') + '</span></li>' +
+      '<li><b>' + (top ? esc(top.name) : '—') + '</b><span>留得最多' +
+        (top ? '（' + top.lines + ' 条）' : '') + '</span></li>';
+  }
+
+  /* ---------- 热力图 ---------- */
+  function levelOf(n){
+    if (!n) return 0;
+    if (n <= 4) return 1;
+    if (n <= 8) return 2;
+    if (n <= 14) return 3;
+    return 4;
+  }
+
+  function renderHeatmap(agg, list){
+    /* 起点：这个范围里最早的一天；范围里空着就从范围的起点画（截图里那种「最近 N 天」） */
+    const dates = list.map((r) => r.date).filter(Boolean);
+    const cut = cutoffDate();
+    const start = dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : (cut || todayStr());
+
+    const startDate = new Date(start + 'T00:00:00');
+    startDate.setDate(startDate.getDate() - ((startDate.getDay() + 6) % 7));  /* 回到周一 */
+
+    const lastRecord = dates.length ? dates.reduce((a, b) => (a > b ? a : b)) : todayStr();
+    const endStr = lastRecord > todayStr() ? lastRecord : todayStr();
+    const endDate = new Date(endStr + 'T00:00:00');
+    endDate.setDate(endDate.getDate() + (6 - ((endDate.getDay() + 6) % 7)));
+
+    let weeks = Math.max(1, Math.round((endDate - startDate) / 86400000 / 7) + 1);
+    /* 铺满这张卡片的宽（一格 15px + 间隙 4px = 19px），至少 16 周；
+       数据比这还多就横向滚动 —— 和 GitHub 那张图一样，永远是一条长的 */
+    const wrap = document.getElementById('hmWrap');
+    const avail = wrap ? wrap.clientWidth : 0;
+    const minWeeks = Math.max(16, avail ? Math.floor((avail - 8) / 19) : 16);
+    if (weeks < minWeeks){
+      startDate.setDate(startDate.getDate() - (minWeeks - weeks) * 7);
+      weeks = minWeeks;
+    }
+
+    const cells = [];
+    const monthRow = [];
+    let lastMonth = -1;
+    let lastMonthWeek = -99;
+
+    for (let w = 0; w < weeks; w++){
+      const monday = new Date(startDate);
+      monday.setDate(monday.getDate() + w * 7);
+      const mo = monday.getMonth() + 1;
+      if (mo !== lastMonth && (lastMonth === -1 ? w <= 2 : w - lastMonthWeek >= 3) && w < weeks - 1){
+        monthRow.push('<span>' + mo + ' 月</span>');
+        lastMonth = mo;
+        lastMonthWeek = w;
+      } else {
+        monthRow.push('<span></span>');
+      }
+
+      for (let d = 0; d < 7; d++){
+        const cur = new Date(monday);
+        cur.setDate(cur.getDate() + d);
+        const iso = cur.getFullYear() + '-' + pad2(cur.getMonth() + 1) + '-' + pad2(cur.getDate());
+        if (cur < startDate || iso > todayStr()){
+          cells.push('<span class="hm-cell pad"></span>');
+          continue;
+        }
+        const info = agg.byDay[iso];
+        const n = info ? info.items : 0;
+        const label = iso + '：' + (info
+          ? n + ' 条 · ' + info.subjects + ' 科' + (info.title ? ' · ' + info.title : '')
+          : '没有作业');
+        cells.push('<span class="hm-cell l' + levelOf(n) + '" title="' + esc(label) +
+          '" aria-label="' + esc(label) + '"></span>');
+      }
+    }
+
+    elMonths.innerHTML = monthRow.join('');
+    elGrid.innerHTML = cells.join('');
+    elHmHint.textContent = '一格 = 一天（' + start + ' → ' + todayStr() +
+      '），颜色越深 = 那天作业条数越多';
+  }
+
+  /* ---------- 各科 ---------- */
+  function renderSubjects(agg){
+    const q = String(elFind.value || '').trim().toLowerCase();
+    const list = agg.subjects.filter((r) => !q || r.name.toLowerCase().indexOf(q) !== -1);
+
+    if (!list.length){
+      elSubs.innerHTML = '';
+      elEmpty.hidden = false;
+      elEmpty.textContent = agg.subjects.length
+        ? '没有匹配「' + elFind.value + '」的科目。'
+        : '这个范围里还没有作业。';
+      return;
+    }
+    elEmpty.hidden = true;
+
+    const max = Math.max.apply(null, list.map((r) => r.lines).concat([1]));
+
+    elSubs.innerHTML = list.map((r) => {
+      const c = colorOf(r.name);
+      const pct = Math.max(4, Math.round(r.lines / max * 100));
+      const open = r.name === openName;
+      const id = 'd-' + encodeURIComponent(r.name);
+      return '' +
+        '<li>' +
+          '<button class="row" type="button" data-name="' + esc(r.name) + '"' +
+            ' aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="' + id + '">' +
+            '<span class="row-name"><i class="dot" style="--c:' + c + '"></i>' +
+              '<span>' + esc(r.name) + '</span></span>' +
+            '<span class="track"><i class="fill" style="--c:' + c + ';width:' + pct + '%"></i></span>' +
+            '<span class="row-num"><b>' + r.lines + '</b> 条 · ' + r.days.length + ' 天</span>' +
+          '</button>' +
+          '<div class="detail" id="' + id + '"' + (open ? '' : ' hidden') + '>' +
+            '<p>最近一次：' + esc(r.days[0]
+              ? r.days[0].date + '（' + (r.days[0].title || '无标题') + '）' : '—') + '</p>' +
+            '<ul class="days">' +
+              r.days.slice(0, 60).map((d) => '<li>' + esc(d.date) + '</li>').join('') +
+            '</ul>' +
+          '</div>' +
+        '</li>';
+    }).join('');
+
+    Array.prototype.forEach.call(elSubs.querySelectorAll('.row'), (btn) => {
+      btn.addEventListener('click', () => {
+        const name = btn.getAttribute('data-name');
+        openName = (openName === name) ? '' : name;
+        renderSubjects(agg);
+        if (openName){
+          const el = document.getElementById('d-' + encodeURIComponent(openName));
+          if (el && el.scrollIntoView) el.scrollIntoView({ block:'nearest' });
+        }
+      });
+    });
+  }
+
+  /* ---------- 每周 ---------- */
+  function renderWeeks(list){
+    const byWeek = Object.create(null);
+    list.forEach((r) => {
+      const w = isoWeek(r.date || '');
+      if (!w) return;
+      byWeek[w] = (byWeek[w] || 0) + 1;
+    });
+    const weeks = Object.keys(byWeek).sort();
+    if (weeks.length < 2){
+      elWeeks.innerHTML = '';
+      elWeekEmpty.hidden = false;
+      return;
+    }
+    elWeekEmpty.hidden = true;
+    const max = Math.max.apply(null, weeks.map((w) => byWeek[w]).concat([1]));
+    elWeeks.innerHTML = weeks.map((w) => {
+      const n = byWeek[w];
+      const h = Math.max(8, Math.round(n / max * 62));
+      return '<div class="wk" title="' + esc(w) + '：' + n + ' 天">' +
+               '<b class="wk-v">' + n + '</b>' +
+               '<i class="wk-bar" style="--h:' + h + 'px"></i>' +
+               '<span class="wk-n">' + esc(w.replace(/^\d{4}-W/, 'W')) + '</span>' +
+             '</div>';
+    }).join('');
+  }
+
+  /* ---------- 类型 / 平均 ---------- */
+  function renderTypeStats(list){
+    const box = document.getElementById('typeStats');
+    if (!box) return;
+    const agg = window.HwkStats.aggregate(list);
+    const total = agg.averages.items;
+    if (!agg.types.length){
+      box.innerHTML = '<p class="state">这个范围里还没有作业。</p>';
+      return;
+    }
+    const pal = window.HwkStats.palette();
+    const max = agg.types.reduce((m, t) => Math.max(m, t.count), 1);
+    box.innerHTML = agg.types.map((t, i) => {
+      const pct = total ? Math.round(t.count / total * 100) : 0;
+      const w = Math.max(4, Math.round(t.count / max * 100));
+      const wt = weightOf(t.type);
+      return '<div class="type-row">' +
+        '<span class="t-name">' + esc(t.type) + '</span>' +
+        '<span class="t-bar"><i style="width:' + w + '%;background:' + pal[(i * 5 + 2) % pal.length] + '"></i></span>' +
+        '<b class="t-n">' + t.count + ' 条</b>' +
+        '<label class="t-w" title="权重（默认 1）">×<input type="number" min="0" step="0.1" value="' + wt + '" data-type="' + esc(t.type) + '" aria-label="' + esc(t.type) + '的权重"></label>' +
+        '<span class="t-meta">占 ' + pct + '% · ' + t.subjects + ' 科 · ' + t.days + ' 天 · 加权 ' + (Math.round(t.count * wt * 100) / 100) + ' 条</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  function fmt2(n){
+    const v = Math.round(Number(n || 0) * 100) / 100;
+    return String(v).replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1');
+  }
+
+  function renderAverages(list){
+    const box = document.getElementById('avgStats');
+    if (!box) return;
+    const agg = window.HwkStats.aggregate(list, { weights });
+    const a = agg.averages;
+    if (!a.items){ box.innerHTML = '<p class="state">这个范围里还没有作业。</p>'; return; }
+    const rows = [
+      ['每科每天条数', a.subjectDayArithmetic, a.subjectDayWeighted,
+        '算术：先算每科「条数 ÷ 出现天数」，再对科目平均；加权：Σ(类型权重 × 条数) ÷ 科目·天'],
+      ['每条作业的小题数', a.qsArithmetic, a.qsWeighted,
+        '算术：只算写了小题的条目；加权：分母算上所有条目，再乘类型权重'],
+      ['每条作业的页码数', a.pageArithmetic, a.pageWeighted,
+        '算术：只算带 P 页码的条目；加权：分母算上所有条目，再乘类型权重'],
+    ];
+    box.innerHTML = '<div class="avg-scroll"><table>' +
+      '<thead><tr><th>指标</th><th>算术平均</th><th>加权平均</th><th>口径</th></tr></thead><tbody>' +
+      rows.map((r) => '<tr><td>' + r[0] + '</td><td class="num">' + fmt2(r[1]) + '</td>' +
+        '<td class="num">' + fmt2(r[2]) + '</td><td class="how">' + r[3] + '</td></tr>').join('') +
+      '</tbody></table></div>' +
+      '<p class="avg-note">样本：' + a.days + ' 天 · ' + a.items + ' 条 · ' + a.subjectDays + ' 个科目·天 · ' +
+      '平均每天 ' + fmt2(a.itemsPerDay) + ' 条 · 平均每天 ' + fmt2(a.subjectsPerDay) + ' 科有作业。</p>';
+  }
+
+  /* ---------- 一起重画 ---------- */
+  function renderAll(){
+    const list = records.filter(inRange);
+    const agg = aggregate(list);
+    renderStats(list, agg);
+    renderHeatmap(agg, list);
+    renderSubjects(agg);
+    renderWeeks(list);
+    renderTypeStats(list);
+    renderAverages(list);
+  }
+
+  /* ---------- 事件 ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll('.ranges button'), (btn) => {
+    btn.addEventListener('click', () => {
+      range = btn.getAttribute('data-range');
+      Array.prototype.forEach.call(document.querySelectorAll('.ranges button'), (b) => {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      renderAll();
+    });
+  });
+  document.getElementById('typeStats').addEventListener('change', (e) => {
+    const input = e.target && e.target.closest ? e.target.closest('input[data-type]') : null;
+    if (!input) return;
+    const type = input.getAttribute('data-type');
+    const v = Number(input.value);
+    weights[type] = isFinite(v) && v >= 0 ? v : 1;
+    saveWeights(weights);
+    const list = records.filter(inRange);
+    renderTypeStats(list);
+    renderAverages(list);
+  });
+
+  elFind.addEventListener('input', () => {
+    renderSubjects(aggregate(records.filter(inRange)));
+  });
+
+  /* ---------- 读取 ---------- */
+  async function load(){
+    let index;
+    try{
+      index = await firstJSON(IDX_PATHS);
+    }catch(err){
+      elState.hidden = false;
+      elState.textContent = '读不到作业目录（' + err.message + '）。用本地服务器打开，或等线上那份出来再看。';
+      elEmpty.hidden = false;
+      return;
+    }
+    const entries = Array.isArray(index) ? index
+                  : (index && Array.isArray(index.entries) ? index.entries : []);
+    const files = entries.filter((e) => e && typeof e.name === 'string' && /^hwk-.+\.json$/.test(e.name));
+    if (!files.length){
+      elEmpty.hidden = false;
+      elEmpty.textContent = '目录里还没有 hwk-*.json。';
+      return;
+    }
+
+    const LIMIT = 6;
+    const got = [];
+    for (let i = 0; i < files.length; i += LIMIT){
+      const chunk = files.slice(i, i + LIMIT);
+      const one = await Promise.all(chunk.map((f) =>
+        getJSON(DIRS[0] + f.name).catch(() => getJSON(DIRS[1] + f.name)
+          .catch(() => getJSON(DIRS[2] + f.name).catch(() => null)))));
+      one.forEach((rec, k) => {
+        if (!rec) return;
+        got.push(Object.assign({}, rec, {
+          date: rec.date || chunk[k].date || '',
+          title: rec.title || chunk[k].title || ''
+        }));
+      });
+    }
+    if (!got.length){
+      elState.hidden = false;
+      elState.textContent = '目录里有 ' + files.length + ' 份记录，但一份都没读回来 —— 可能是路径不对。';
+      return;
+    }
+    records = got.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    renderAll();
+  }
+
+  load().catch((err) => {
+    elState.hidden = false;
+    elState.textContent = '出错了：' + (err && err.message ? err.message : err);
+  });
+})();
+</script>
+  <!-- @footer:start · 由 build/gen-footer.mjs 生成，别手改 -->
+  <footer class="mf" role="contentinfo" aria-label="站点页脚">
+    <nav class="mf-cols" aria-label="JinSuper 站点导航">
+      <section class="mf-col">
+        <h2>核心产品<span>Products</span></h2>
+        <ul>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper Desktop</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper For Android</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper SmartDock</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper HomeworkEditor</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>平台与网络<span>Platforms</span></h2>
+        <ul>
+          <li><a href="https://www.jinsuper.cn" target="_blank" rel="noopener">JINSUPER CN</a></li>
+          <li><a href="https://github.jinsuper.cn" target="_blank" rel="noopener">JINSUPER Global</a></li>
+          <li><a href="https://jinsuper.cn" target="_blank" rel="noopener">JinSuper SYNC</a></li>
+          <li><a href="https://demo.jinsuper.cn" target="_blank" rel="noopener">JinSuper DEMO</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>AI 与开发者服务<span>Developer &amp; API</span></h2>
+        <ul>
+          <li><a href="https://tts.jinsuper.cn" target="_blank" rel="noopener">JinSuper Text-to-Speech</a></li>
+          <li><a href="https://tts.jinsuper.cn/v1" target="_blank" rel="noopener">JinSuper TTS API Server</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>开源项目<span>Open Source</span></h2>
+        <ul>
+          <li><a href="https://github.com/JinSuperOfficial/Line-Bridge" target="_blank" rel="noopener">Line Bridge (Game Software)</a></li>
+          <li><a href="https://github.com/JinSuperOfficial/better-theme" target="_blank" rel="noopener">BetterThemeSkills (Agent Productions)</a></li>
+          <li><a href="https://github.com/JinSuperOfficial/" target="_blank" rel="noopener">其他产品</a></li>
+        </ul>
+      </section>
+    </nav>
+
+    <div class="mf-legal">
+      <p>
+        ©Copyright 2026 金旭 (JinSuper™ Productions). All Rights Reserved.
+        <span class="mf-sep" aria-hidden="true">·</span>
+        <a href="/docs/terms.html">用户协议</a>
+      </p>
+    </div>
+  </footer>
+  <!-- @footer:end -->
+
+</body>
+</html>

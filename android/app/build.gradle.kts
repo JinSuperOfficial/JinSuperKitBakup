@@ -26,11 +26,19 @@ android {
         applicationId = "xyz.rth1.jinsuper811"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        /* 版本号可以被打包时覆盖：`./gradlew assembleRelease -PversionName=1.0.1`
+        /* ★ versionCode 每次发新包都要 +1（覆盖安装的语义靠它，不只是好看）。
+           1.0.0 → 三图标时代（看作业 / 录作业 / 设置与同步），那版有个启动就闪退的
+                   bug（`setDataDirectorySuffix` 在 HyperOS 上炸），别再发出去。
+           1.1.0 → 底栏四项 + 本地账号 + 性别主题 + 离线缓存（2026-10-16 改版）。 */
+        versionCode = 2
+        /* 版本号可以被打包时覆盖：`./gradlew assembleRelease -PversionName=1.1.1`
            （CI 的 android.yml 就是这么把 workflow_dispatch 的输入传进来的）。
-           不传就用下面这个默认值。 */
-        versionName = (findProperty("versionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+           不传就用下面这个默认值。
+           ★ 这个号**在设备上看得见**（「我的 → 关于」那张卡，以及
+             `adb shell dumpsys package xyz.rth1.jinsuper811 | grep versionName`）——
+             所以改版一定要升它，否则新旧两版在机器上分不出来，
+             会一直被「我装的是不是新的」这个问题耗着。 */
+        versionName = (findProperty("versionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.1.0"
 
         /* 单元测试跑在 JVM 上（不需要真机、不需要模拟器）——
            check:android 就是靠这一条在 CI 上覆盖纯逻辑的。 */

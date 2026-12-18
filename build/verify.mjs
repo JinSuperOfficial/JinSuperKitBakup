@@ -125,8 +125,12 @@ const assets = [...html.matchAll(/<(?:link|script)[^>]*(?:href|src)="([^"]+)"/g)
 
 if (assets.length) {
   for (const a of assets) {
-    const rel = a.split('?')[0].replace(/^\.\//, '');
-    const f = path.join(pDir, rel);
+    /* 去掉 ?v= 缓存参数；站内绝对路径（/lib/…）按站点根解析，
+       相对路径（./docs-md.css）按阅读器所在目录解析。 */
+    const rel = a.split('?')[0];
+    const f = rel.startsWith('/')
+      ? path.join(siteRoot, rel.replace(/^\/+/, '').replace(/\//g, path.sep))
+      : path.join(pDir, rel.replace(/^\.\//, ''));
     if (fs.existsSync(f)) ok(`${a} 存在（${(fs.statSync(f).size / 1024).toFixed(0)} KB）`);
     else bad(`${a} 不存在`);
   }

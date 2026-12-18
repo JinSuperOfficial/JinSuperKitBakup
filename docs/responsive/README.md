@@ -91,9 +91,12 @@ node build/shoot-responsive.mjs --only=homework
              homework.panel-open.png   手机档：底部动作面板打开（四个按钮）
              english.player-bar.png    手机档：迷你播放条 + 安全区
              class.mobile.png          手机档：卡片一列、右上角主题按钮 48px
+             footer.terms.png          手机档：用户协议页整页（页脚四栏压成一栏）
 768x1024/    homework.top.png          平板档（下沿）：仍然是一列
 1440x900/    homework.top.png          桌面档：四个按钮横排、表格两列
              class.desktop.png         桌面档：卡片列表原样
+             footer.homework.png       桌面档：作业页 + 站点页脚（2026-11-14 页脚组件化）
+             footer.terms.png          桌面档：用户协议页整页（条款轨 + 页脚）
 ```
 
 命名规矩：`<视口>/<页面>.<形态>.png`（`top` = 首屏、`full` = 全页长图、

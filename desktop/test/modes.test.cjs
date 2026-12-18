@@ -10,7 +10,15 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 
-const { MODES, DEFAULT_MODE, isMode, getMode, modeFromArgv, modeFromSecondInstance } = require('../src/modes');
+const {
+  MODES,
+  DEFAULT_MODE,
+  isMode,
+  getMode,
+  modeFromArgv,
+  modeFromSecondInstance,
+  pageFromArgv,
+} = require('../src/modes');
 
 test('两种模式都在表里，且都有快捷方式名', () => {
   assert.deepEqual(Object.keys(MODES).sort(), ['browse', 'homework']);
@@ -45,6 +53,27 @@ test('main.js 真的按这个参数分派（不是只写在模块里）', () => 
   assert.match(src, /APP_MODE === 'homework'/);
   assert.match(src, /second-instance/);
   assert.match(src, /openModeWindow\(modeFromArgv\(argv\)\)/);
+});
+
+test('--page= 只认站内路径，越界一律回 null（smart_dock 的按钮全靠它）', () => {
+  assert.equal(pageFromArgv(['JinSuper.exe', '--page=/class/homework.html']), '/class/homework.html');
+  assert.equal(pageFromArgv(['JinSuper.exe', '--page=/class/random.html']), '/class/random.html');
+  /* 不带斜杠也认（脚本里少写一个 / 不至于开不出来） */
+  assert.equal(pageFromArgv(['--page=class/homework.html']), '/class/homework.html');
+  /* 越界 / 带参数 / 没给 —— 一律当没写，回默认首页 */
+  assert.equal(pageFromArgv(['--page=../../Windows/win.ini']), null);
+  assert.equal(pageFromArgv(['--page=/a/../b']), null);
+  assert.equal(pageFromArgv(['--page=/x?y=1']), null);
+  assert.equal(pageFromArgv(['--page=']), null);
+  assert.equal(pageFromArgv([]), null);
+  assert.equal(pageFromArgv(['JinSuper.exe']), null);
+});
+
+test('main.js 真的按 --page= 开页（不是只写在模块里）', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(src, /pageFromArgv\(process\.argv\)/);
+  assert.match(src, /openOrigin\(ARG_ORIGIN \|\| settings\.originId, START_PATH\)/);
+  assert.match(src, /goToPath/);
 });
 
 test('安装脚本给两个快捷方式都带了 --app=homework 与图标', () => {

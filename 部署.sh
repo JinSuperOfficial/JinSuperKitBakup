@@ -28,6 +28,8 @@
 #    ./部署.sh build            只构建     ./部署.sh status   看状态
 #    ./部署.sh bakup --check    只看会备份什么（源码备份，与部署无关）
 #    ./部署.sh hwk              录作业（class/data/hwk/；和控制台「作业数据」面板同一份实现）
+#    ./部署.sh hwksync --from <hwk目录>   作业同步：apply → 部署 → 整页截图存桌面
+#                               （来源比站点旧的稿子默认跳过，--force 才覆盖）
 #    ./部署.sh sync check       跨网同步：探通道 + 看云端版本
 #    ./部署.sh sync push        组装 dist → 写清单 → 推 GitHub Pages + Gitee 镜像
 #    ./部署.sh sync pull        拉收件箱（学校传上来的）到 sync/inbox/

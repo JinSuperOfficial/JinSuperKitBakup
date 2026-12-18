@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 看作业：满幅浅蓝瓷砖 + 深蓝图案。背景层用同色纯色，遮罩裁到哪都不会露底色 -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_tile" />
+    <foreground android:drawable="@drawable/ic_fg_general" />
+    <monochrome android:drawable="@drawable/ic_fg_general" />
+</adaptive-icon>

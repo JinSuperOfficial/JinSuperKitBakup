@@ -68,4 +68,38 @@ function modeFromSecondInstance(argv) {
   return modeFromArgv(argv);
 }
 
-module.exports = { MODES, DEFAULT_MODE, isMode, getMode, modeFromArgv, modeFromSecondInstance };
+/**
+ * 从命令行参数里取「一启动就打开哪一页」：`--page=/class/homework.html`。
+ *
+ * 谁在用：桌面图标「作业编辑器」之外，**smart_dock 的两个按钮**也走这条路 ——
+ * 学校那台机器连不上站点（没备案），所以悬浮窗不再开网址，而是叫起本程序、
+ * 由本程序用内置离线副本打开那一页（fetch 要同源，file:// 不行）。
+ *
+ * 只认站内路径：必须以 / 开头、不许 `..`、只留合法字符；认不出就返回 null
+ * （= 按默认首页开）。
+ * @param {string[]} argv
+ * @returns {string|null}
+ */
+function pageFromArgv(argv) {
+  const list = Array.isArray(argv) ? argv.map(String) : [];
+  for (const a of list) {
+    let raw = null;
+    if (a.indexOf('--page=') === 0) raw = a.slice('--page='.length).trim();
+    if (!raw) continue;
+    if (raw[0] !== '/') raw = '/' + raw;
+    if (raw.indexOf('..') !== -1) return null;
+    if (!/^\/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*$/.test(raw)) return null;
+    return raw;
+  }
+  return null;
+}
+
+module.exports = {
+  MODES,
+  DEFAULT_MODE,
+  isMode,
+  getMode,
+  modeFromArgv,
+  modeFromSecondInstance,
+  pageFromArgv,
+};

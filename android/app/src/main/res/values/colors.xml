@@ -13,9 +13,14 @@
          窗口底色和 WebView 首帧对齐，冷启动就不会闪一块白 -->
     <color name="window_bg">#14120E</color>
 
-    <!-- 三枚图标的底色：看是纸色（浅）、录是暖橘（站点 accent）、设置是橄榄（站点 olive）。
-         一眼能分辨谁是干什么的，不用读字 -->
-    <color name="icon_view">#F8F3EC</color>
-    <color name="icon_edit">#C9683D</color>
-    <color name="icon_sync">#8E9867</color>
+    <!-- 品牌橙：`#D97757`。
+         壳层的强调色、顶栏那枚填充胶囊按钮都走它；
+         主题里 `android:colorAccent` 也指到这里，别再用别的橘。
+         ★ 注意：白字压这个橘只有 3.12:1（不达标），要「填充 + 白字」
+           得用深一档的 `#B0552F`（5.02:1）—— 见 ui/Theme.kt 的 BrandColors。 -->
+    <color name="brand">#D97757</color>
+
+    <!-- 图标瓷砖底色：浅蓝。（图案是深蓝 #1E3A6E，两色对比 9.5:1）
+         用户指定「浅蓝底深蓝图案，辨识性高」—— 图标里不用品牌橙。 -->
+    <color name="icon_tile">#D6E4F7</color>
 </resources>

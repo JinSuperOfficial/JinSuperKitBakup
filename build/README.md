@@ -372,12 +372,26 @@ jinsuper.cn     ← 自有域名，独立的一个站
 {
   "sites": [
     { "site": "jinsuper",    "domains": ["jinsuper.rth1.xyz"] },
-    { "site": "jinsuper.cn", "domains": ["jinsuper.cn", "www.jinsuper.cn"] }
+    { "site": "jinsuper.cn", "domains": ["jinsuper.cn", "www.jinsuper.cn"] },
+    { "site": "homework.jinsuper.cn", "domains": ["homework.jinsuper.cn"],
+      "outdir": "dist-homework", "shell": true }
   ]
 }
 ```
 
-加站点就往 `sites` 里加一项，`domains` 是上传完要做可达性检查的域名。
+加站点就往 `sites` 里加一项，`domains` 是上传完要做可达性检查的域名。两个可选字段：
+
+- **`outdir`**：这个站只传哪个目录（缺省 = `rth-host.json` 的 `dist/`）。
+  目前只有作业专用域名用它：那边只放一个外壳页，整站 86MB 发过去纯属浪费
+  （`deploy.mjs` 会给 CLI 传 `--outdir <绝对路径>`）。
+  这个目录由 `build/lib/site-shell.mjs` 组装（`prep-deploy.mjs` 顺手做），
+  源头是 `build/template/hwk-domain.html` + 站点根的两个图标；内容没变不写盘。
+  `dist-homework/` 在 `.gitignore` 里。
+- **`shell: true`**：外壳站，发布控制台的「与云端比对 / 同步与合并」会跳过它 ——
+  否则会拿整站 `dist/` 去跟那 3 个文件比，刷一屏假差异。
+
+`node build/test-deploy-sites.mjs` 会检查这几条（站点清单合法、`outdir` 和常量一致、
+组装幂等、`deploy.mjs` 确实传了 `--outdir`、外壳页不引外部资源）。
 只发其中一个：`部署.cmd rth --only jinsuper.cn`。
 
 > 怎么确认是不是独立的站（而不是别名）：

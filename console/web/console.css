@@ -690,6 +690,30 @@ html[data-theme="light"] .hl .t-tag{color:#E45649}
 /* 结果那条 note 是多行文本（写入路径 / 备份 / 清单 / 警告），保留换行 */
 #hwkNote{white-space:pre-wrap;font-family:var(--mono);font-size:11px;line-height:1.75}
 #hwkList .a-acts button{white-space:nowrap}
+
+/* ── 作业同步面板（作业编辑器 → 站点 → 部署 → 截图） ── */
+#panel-hwksync{overflow-y:auto;scrollbar-width:thin}
+#panel-hwksync > *{flex:none}
+.hwks-bar{flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--line-soft)}
+.hwks-bar .hwk-grow{flex:1 1 280px;min-width:0}
+.hwks-grid{
+  display:flex;align-items:stretch;margin:10px 18px 0;
+  border:1px solid var(--line);border-radius:var(--radius-lg);
+  background:var(--panel);overflow:hidden;
+}
+.hwks-col{flex:1;min-width:0;display:flex;flex-direction:column}
+.hwks-col + .hwks-col{border-left:1px solid var(--line-soft)}
+.hwks-col .alist{max-height:320px;min-height:160px;padding-bottom:10px}
+.hwks-col .job-log{min-height:200px;max-height:320px}
+.hwks-shot{margin:12px 18px 18px}
+.hwks-shot img{
+  display:block;width:100%;max-width:1100px;
+  border:1px solid var(--line);border-radius:var(--radius-md);background:var(--panel-2);
+}
+@media (max-width:900px){
+  .hwks-grid{flex-direction:column}
+  .hwks-col + .hwks-col{border-left:0;border-top:1px solid var(--line-soft)}
+}
 #hwkList li.is-current{border-color:var(--accent-line);background:var(--accent-soft)}
 #hwkList li.is-bad{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
 

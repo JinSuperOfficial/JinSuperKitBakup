@@ -18,8 +18,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { buildDir, siteRoot } from './paths.mjs';
 import { countFiles, mirrorInto, writeChangedFile } from './lib/deploy-files.mjs';
+import { prepareShellOut, SHELL_OUT_DIR } from './lib/site-shell.mjs';
 
 const VERBOSE = process.argv.includes('--verbose');
 const projectRoot = path.resolve(buildDir, '..');
@@ -28,6 +30,20 @@ const assetDir = path.join(projectRoot, 'asset');
 
 /* ── 开跑 ── */
 console.log('\n组装部署产物 → dist/\n');
+
+/* ── 先组装站点页脚 ──
+   页脚的源头只有 build/template/footer.html + lib/footer.css，
+   写进各页面那对 @footer 标记之间。**必须写在镜像之前**：
+   桌面版（resources/site）和安卓离线副本是直接拷站点源码的，只写 dist 它们看不到。 */
+console.log('组装站点页脚 → 各页面');
+try {
+  execFileSync(process.execPath, [path.join(buildDir, 'gen-footer.mjs')], {
+    cwd: projectRoot, stdio: 'inherit',
+  });
+} catch (e) {
+  console.error('\n  ✗ 页脚组装失败，先修好再组装部署产物。');
+  process.exit(1);
+}
 
 const result = mirrorInto(distDir, {
   siteRootAbs: siteRoot,
@@ -74,4 +90,15 @@ const total = countFiles(distDir);
 
 console.log(`\n  dist/ 共 ${total} 个文件（不含 .git）`);
 if (result.changed.length === 0) console.log('  内容与上次完全一致——理论上部署工具会全部跳过');
+
+/* ── 顺手组装作业专用域名那一份（只有 3 个文件） ──
+   热铁盒里 homework.jinsuper.cn 是独立的一个站，只需要外壳页；
+   组装规则与这里一致（内容没变就不写，mtime 才稳）。 */
+console.log('\n组装作业专用域名 → ' + SHELL_OUT_DIR + '/');
+const shell = prepareShellOut({ siteRoot });
+console.log(`  外壳 ${shell.files.length} 个文件` + (shell.written.length
+  ? '（这次写了：' + shell.written.join('、') + '）'
+  : '（内容没变，没写盘）'));
+if (shell.missing.length) console.log('  ⚠ 站点根里缺：' + shell.missing.join('、') + '（外壳页图标会 404，不影响正文）');
 console.log('');
+

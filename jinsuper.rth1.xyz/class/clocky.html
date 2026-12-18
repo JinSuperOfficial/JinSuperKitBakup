@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.svg">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="课间十分钟、一节课四十分钟、一张试卷九十分钟、两小时">
+  <title>计时器 · 811</title>
+  <!-- 计时器的状态、换算、格式化全在 hw-timer.js（和作业页顶栏共用一份）。
+       这一页只管「怎么按」，别再写第二套倒计时。 -->
+  <style>
+    /* ============================================================
+     计时器 · clocky.html
+     ------------------------------------------------------------
+     和作业页的 DeepSeek 皮肤同一套：浅蓝白底 + 1px 细线白卡 +
+     一种强调蓝（#3D5AF1），亮 / 暗两套 token 只差颜色。
+     这一页只干一件事：把「还剩多少」放到最大，其余全部退后。
+
+     签名元素就是那行数字本身：等宽数字、字距收紧、占满一列；
+     进度只用一条 4px 的细线（不是环形、不是圆角大卡片、不是渐变）。
+     ============================================================ */
+    *,
+    *::before,
+    *::after { box-sizing: border-box }
+
+    :root {
+      color-scheme: light dark;
+
+      --bg: #F4F7FE;
+      --paper: #FFFFFF;
+      --ink: #161B2E;
+      --ink-soft: #5A6478;
+      --ink-faint: #606A7C;
+      --line: rgba(22, 27, 46, .10);
+      --line-soft: rgba(22, 27, 46, .06);
+
+      --accent: #3D5AF1;      /* 文字 / 描边级：白底 5.27:1 */
+      --accent-hover: #2F49D6;
+      --accent-soft: rgba(77, 107, 254, .10);
+      --on-accent: #FFFFFF;
+      --track: rgba(22, 27, 46, .08);
+      --shadow: rgba(15, 23, 42, .10);
+
+      --glow-1: rgba(77, 107, 254, .10);
+      --glow-2: rgba(77, 107, 254, .07);
+
+      /* 圆角按 theme-plus：按钮 8、卡片 12、徽章 / 提示 6；只有状态点是圆的 */
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-lg: 10px;
+      --r-xl: 12px;
+
+      --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --mono: "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+      --ease: cubic-bezier(.2, .7, .2, 1);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B0E17;
+        --paper: #121722;
+        --ink: #E9ECF5;
+        --ink-soft: #9AA3B8;
+        --ink-faint: #8A93A8;
+        --line: rgba(233, 236, 245, .14);
+        --line-soft: rgba(233, 236, 245, .08);
+        --accent: #8AA2FF;      /* 暗底 7:1 以上 */
+        --accent-hover: #4D6BFE;
+        --accent-soft: rgba(122, 147, 255, .16);
+        --on-accent: #FFFFFF;
+        --track: rgba(233, 236, 245, .10);
+        --shadow: rgba(0, 0, 0, .66);
+        --glow-1: rgba(122, 147, 255, .20);
+        --glow-2: rgba(122, 147, 255, .14);
+      }
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(880px 520px at 10% -8%, var(--glow-1), transparent 62%),
+        radial-gradient(720px 460px at 94% 2%, var(--glow-2), transparent 60%);
+      background-repeat: no-repeat;
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 键盘用户藏起来的那条播报（只在状态变化时说话，不跟着跳秒） */
+    .sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* ---------- 顶：返回 + 班级 ---------- */
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 0 0;
+      padding-left: max(clamp(16px, 4vw, 40px), env(safe-area-inset-left));
+      padding-right: max(clamp(16px, 4vw, 40px), env(safe-area-inset-right));
+    }
+
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 38px;
+      padding: 0 10px 0 4px;
+      margin-left: -4px;
+      border-radius: var(--r-md);
+      color: var(--ink-soft);
+      font-size: 13px;
+      text-decoration: none;
+      transition: background .18s var(--ease), color .18s var(--ease);
+    }
+
+    .back svg {
+      width: 16px;
+      height: 16px;
+      flex: none
+    }
+
+    .back:hover {
+      background: var(--accent-soft);
+      color: var(--ink)
+    }
+
+    .back:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      color: var(--ink-soft);
+      font-size: 11px;
+      letter-spacing: .22em;
+    }
+
+    .brand i {
+      width: 7px;
+      height: 7px;
+      flex: none;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    /* ---------- 版面：左边表盘，右边时长单（不对称，右边收窄） ---------- */
+    .wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(268px, 1fr);
+      gap: clamp(28px, 6vw, 76px);
+      align-items: start;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: clamp(26px, 5vw, 52px) 0 0;
+      padding-left: max(clamp(16px, 4vw, 40px), env(safe-area-inset-left));
+      padding-right: max(clamp(16px, 4vw, 40px), env(safe-area-inset-right));
+      padding-bottom: calc(clamp(48px, 8vw, 80px) + env(safe-area-inset-bottom));
+    }
+
+    h1 {
+      margin: 0 0 clamp(22px, 3.4vw, 30px);
+      font-size: clamp(30px, 4.4vw, 42px);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -.035em;
+    }
+
+    /* ---------- 表盘 ---------- */
+    .clock {
+      padding: clamp(18px, 3vw, 28px);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--r-xl);
+      box-shadow: 0 1px 2px var(--shadow);
+    }
+
+    .clock-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+
+    .clock-name {
+      color: var(--ink-soft);
+      font-size: 13px;
+      letter-spacing: .04em;
+    }
+
+    .clock-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--accent);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .clock-state i {
+      width: 6px;
+      height: 6px;
+      flex: none;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .clock[data-state="idle"] .clock-state,
+    .clock[data-state="paused"] .clock-state {
+      color: var(--ink-faint)
+    }
+
+    /* 数字：全页唯一的大东西。等宽 + 收紧字距，跳秒时不会左右抖。 */
+    .digits {
+      margin: 2px 0 0;
+      font-size: clamp(56px, 9.6vw, 104px);
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -.045em;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+    }
+
+    /* 一小时以上会多出一位（1:29:58），收一号字，别把卡片撑开 */
+    .digits.is-hour {
+      font-size: clamp(42px, 7vw, 84px);
+    }
+
+    .clock[data-state="running"] .digits {
+      color: var(--accent)
+    }
+
+    .clock[data-state="done"] .digits {
+      color: var(--accent)
+    }
+
+    /* 进度就一条细线：4px，剩下的部分是强调色，走完自然归零 */
+    .track {
+      height: 4px;
+      margin: 18px 0 12px;
+      border-radius: 2px;
+      background: var(--track);
+      overflow: hidden;
+    }
+
+    .track i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform .5s var(--ease);
+    }
+
+    .aside {
+      min-height: 1.6em;
+      margin: 0 0 18px;
+      color: var(--ink-soft);
+      font-size: 13px;
+    }
+
+    .acts {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      min-height: 42px;
+      padding: 0 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), transform .12s var(--ease);
+    }
+
+    .btn:hover {
+      background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+    }
+
+    .btn:active {
+      transform: scale(.985)
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* 全页只有这一个实心按钮：开始 / 暂停 / 继续，动作一样，位置不动 */
+    .btn.primary {
+      min-width: 104px;
+      border-color: transparent;
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+
+    .btn.primary:hover {
+      background: var(--accent-hover);
+      color: var(--on-accent);
+    }
+
+    .btn:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+      transform: none;
+      border-color: var(--line-soft);
+      background: transparent;
+      color: var(--ink-soft);
+    }
+
+    .keys {
+      margin-left: auto;
+      color: var(--ink-faint);
+      font-size: 12px;
+    }
+
+    .keys kbd {
+      padding: 1px 5px;
+      border: 1px solid var(--line);
+      border-bottom-width: 2px;
+      border-radius: var(--r-sm);
+      background: var(--accent-soft);
+      color: var(--ink-soft);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    /* ---------- 右边：常用时长（细线列表，不是一摞卡片） ---------- */
+    .right {
+      min-width: 0
+    }
+
+    /* 「Cloky For Class」一枚小框，就是右边那张时长单的名字 */
+    h2 {
+      display: inline-block;
+      margin: 0 0 10px;
+      padding: 4px 9px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--paper);
+      color: var(--ink-soft);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .14em;
+    }
+
+    .presets {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .preset {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      min-height: 52px;
+      padding: 10px 10px 10px 2px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 15px;
+      text-align: left;
+      cursor: pointer;
+      transition: background .18s var(--ease), padding-left .18s var(--ease);
+    }
+
+    .preset:hover {
+      background: var(--accent-soft);
+      padding-left: 6px;
+    }
+
+    .preset:active {
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+
+    .preset:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .p-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    /* 选中的那一行点一颗圆点：位置一直留着（透明度切换），点了也不挪字 */
+    .p-name::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0;
+      transition: opacity .2s var(--ease);
+    }
+
+    .preset.is-on .p-name {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .preset.is-on .p-name::before {
+      opacity: 1
+    }
+
+    .p-min {
+      flex: none;
+      color: var(--ink-soft);
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .p-min i {
+      margin-left: 2px;
+      font-size: 12px;
+      font-style: normal;
+    }
+
+    .preset.is-on .p-min {
+      color: var(--accent)
+    }
+
+    /* ---------- 自定义 ---------- */
+    .custom {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .c-name {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 0 0 8px;
+      color: var(--ink-soft);
+      font-size: 13px;
+    }
+
+    .c-name span {
+      color: var(--ink-faint);
+      font-size: 11px;
+      letter-spacing: .06em;
+    }
+
+    .c-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .c-row input {
+      flex: 1;
+      min-width: 0;
+      height: 42px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--paper);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+      transition: border-color .18s var(--ease), box-shadow .18s var(--ease);
+    }
+
+    .c-row input::placeholder {
+      color: var(--ink-faint)
+    }
+
+    .c-row input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+
+    .c-unit {
+      flex: none;
+      color: var(--ink-soft);
+      font-size: 13px;
+    }
+
+    .c-tip {
+      margin: 8px 0 0;
+      color: var(--ink-faint);
+      font-size: 12px;
+    }
+
+    /* 只有填错了才有话；平时这条不占位 */
+    .c-tip:empty {
+      display: none
+    }
+
+    .c-tip.is-warn {
+      color: var(--accent);
+    }
+
+    /* 最下面那条 News：一个小框，里面一句话 + 一个回作业页的链接 */
+    .news {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin: 20px 0 0;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--accent-soft);
+      color: var(--ink-soft);
+      font-size: 12.5px;
+      line-height: 1.7;
+    }
+
+    .news b {
+      flex: none;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .14em;
+    }
+
+    .news a {
+      color: var(--ink);
+      text-decoration-color: color-mix(in srgb, var(--accent) 48%, transparent);
+      text-underline-offset: 2px;
+    }
+
+    .news a:hover {
+      color: var(--accent)
+    }
+
+    /* ============================================================
+     响应式：桌面 ≥1024 / 平板 768–1023 / 手机 ≤767 / 窄屏 ≤400
+     ============================================================ */
+    @media (max-width:1023px) {
+      .wrap {
+        gap: 32px;
+      }
+
+      /* 触屏上没键盘，提示收起来 */
+      .keys {
+        display: none;
+      }
+    }
+
+    @media (max-width:767px) {
+      .wrap {
+        grid-template-columns: 1fr;
+        gap: 30px;
+        padding-top: 24px;
+      }
+
+      h1 {
+        font-size: 28px;
+      }
+
+      .clock {
+        padding: 18px 16px 16px;
+      }
+
+      .digits {
+        font-size: clamp(52px, 15vw, 76px);
+      }
+
+      .digits.is-hour {
+        font-size: clamp(36px, 10.5vw, 56px);
+      }
+
+      .preset {
+        min-height: 54px;
+      }
+
+      /* 触摸目标 ≥48px：自定义那一行也是 */
+      .btn,
+      .c-row input {
+        min-height: 48px;
+        height: 48px;
+      }
+
+      .c-row {
+        flex-wrap: wrap;
+      }
+
+      .c-row input {
+        flex: 1 1 140px;
+      }
+    }
+
+    @media (max-width:400px) {
+      .brand {
+        letter-spacing: .14em;
+      }
+
+      .digits {
+        font-size: clamp(46px, 14vw, 60px);
+      }
+
+      .digits.is-hour {
+        font-size: clamp(32px, 9.6vw, 44px);
+      }
+
+      .acts .btn {
+        padding: 0 14px;
+      }
+    }
+
+    /* 减少动态效果：状态照变，过渡全关 */
+    @media (prefers-reduced-motion:reduce) {
+
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="top">
+    <a class="back" href="./homework.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+        stroke-linejoin="round" aria-hidden="true">
+        <path d="M14.5 5.5 8 12l6.5 6.5" />
+      </svg>
+      <span>作业汇集</span>
+    </a>
+    <p class="brand"><i aria-hidden="true"></i>八年（11）班</p>
+  </header>
+
+  <main class="wrap">
+    <section>
+      <h1>计时器</h1>
+
+      <div class="clock" id="clock" data-state="idle">
+        <div class="clock-head">
+          <span class="clock-name" id="clockName">还没开始</span>
+          <span class="clock-state"><i aria-hidden="true"></i><span id="clockState">就绪</span></span>
+        </div>
+
+        <p class="digits" id="digits">00:00</p>
+        <div class="track" aria-hidden="true"><i id="trackFill"></i></div>
+        <p class="aside" id="aside"></p>
+
+        <div class="acts">
+          <button class="btn primary" id="toggle" type="button" disabled>开始</button>
+          <button class="btn" id="reset" type="button" disabled>重置</button>
+          <span class="keys"><kbd>空格</kbd> 开始 / 暂停　<kbd>R</kbd> 重置</span>
+        </div>
+
+        <p class="sr" id="live" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="right" aria-labelledby="presetsTitle">
+      <h2 id="presetsTitle">Cloky For Class</h2>
+      <ul class="presets" id="presets">
+        <li><button class="preset" type="button" data-min="10" data-name="课间">
+            <span class="p-name">课间</span><span class="p-min">10<i>分钟</i></span></button></li>
+        <li><button class="preset" type="button" data-min="40" data-name="一节课">
+            <span class="p-name">一节课</span><span class="p-min">40<i>分钟</i></span></button></li>
+        <li><button class="preset" type="button" data-min="90" data-name="完成一张试卷">
+            <span class="p-name">完成一张试卷</span><span class="p-min">90<i>分钟</i></span></button></li>
+        <li><button class="preset" type="button" data-min="120" data-name="完成一张标准语文试卷">
+            <span class="p-name">完成一张标准语文试卷</span><span class="p-min">120<i>分钟</i></span></button></li>
+      </ul>
+
+      <form class="custom" id="customForm">
+        <p class="c-name"><label for="customMin">自定义</label></p>
+        <div class="c-row">
+          <input id="customMin" type="number" min="1" max="600" step="1" inputmode="numeric" autocomplete="off"
+            placeholder="NaN">
+          <span class="c-unit">分钟</span>
+          <button class="btn" type="submit">开始</button>
+        </div>
+        <p class="c-tip" id="customTip"></p>
+      </form>
+
+      <p class="news"><b>News</b><span>新功能，如果正在计时回到<a href="./homework.html">作业显示页</a>，会在顶部显示剩余时间</span></p>
+    </section>
+  </main>
+
+  <script src="hw-timer.js?v=1"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var T = window.HWTimer;
+      var $ = function (id) { return document.getElementById(id); };
+      var el = {
+        clock: $('clock'), name: $('clockName'), state: $('clockState'), digits: $('digits'),
+        fill: $('trackFill'), aside: $('aside'), toggle: $('toggle'), reset: $('reset'),
+        presets: $('presets'), form: $('customForm'), input: $('customMin'), tip: $('customTip'),
+        live: $('live')
+      };
+      if (!T || !el.digits) return;
+
+      var LABEL = { idle: '就绪', running: '进行中', paused: '已暂停', done: '时间到' };
+      var s = T.read();
+      var last = s.status;      /* 上一次看到的状态：用来只在「刚走完」时响一次 */
+      var liveText = '';
+
+      var pad2 = function (n) { return n < 10 ? '0' + n : String(n); };
+
+      /* 结束的时刻（本地时间，写到分钟就够）：结束于 15:12 */
+      function clockAt(ms) {
+        var d = new Date(Date.now() + ms);
+        return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+      }
+
+      function announce(text) {
+        if (!el.live || !text || text === liveText) return;
+        liveText = text;
+        el.live.textContent = text;
+      }
+
+      /* 走完的那一下：两声短铃 + 手机振一下。没有 AudioContext / 没有振动就算了。 */
+      function ring() {
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          var ctx = new Ctx();
+          var at = ctx.currentTime;
+          [0, 0.26].forEach(function (delay, i) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = i ? 880 : 660;
+            gain.gain.setValueAtTime(0.0001, at + delay);
+            gain.gain.exponentialRampToValueAtTime(0.22, at + delay + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, at + delay + 0.5);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(at + delay);
+            osc.stop(at + delay + 0.55);
+          });
+          setTimeout(function () { try { ctx.close(); } catch (e) { } }, 1800);
+        } catch (e) { }
+        try { if (navigator.vibrate) navigator.vibrate([160, 90, 160]); } catch (e) { }
+      }
+
+      function paint() {
+        s = T.tick(T.read());
+
+        var ms = T.left(s);
+        var frac = s.total ? Math.max(0, Math.min(1, ms / s.total)) : 0;
+
+        el.clock.dataset.state = s.status;
+        el.digits.textContent = T.fmt(ms);
+        el.digits.classList.toggle('is-hour', s.total >= 3600000);
+        el.fill.style.transform = 'scaleX(' + frac + ')';
+        el.name.textContent = s.name || (s.custom ? '自定义' : '还没开始');
+        el.state.textContent = LABEL[s.status];
+
+        if (s.status === 'running') {
+          el.aside.textContent = '将会在 ' + clockAt(ms) + ' 结束，剩余 ' + T.human(ms);
+        } else if (s.status === 'done') {
+          el.aside.textContent = '恭喜你完成目标，日积月累，相信你自己！';
+        } else {
+          el.aside.textContent = '';
+        }
+
+        el.toggle.textContent = s.status === 'running' ? '暂停'
+          : s.status === 'paused' ? '继续'
+            : s.status === 'done' ? '再来一次' : '开始';
+        el.toggle.disabled = s.status === 'idle';
+        el.reset.disabled = s.status === 'idle';
+
+        /* 选中的那一行亮起来（自定义时四行都不亮） */
+        Array.prototype.forEach.call(el.presets.children, function (li) {
+          var b = li.querySelector('.preset');
+          var on = !s.custom && b.dataset.name === s.name && +b.dataset.min * 60000 === s.total;
+          b.classList.toggle('is-on', on);
+        });
+
+        /* 标签页标题也跟着走：挂在后台一瞥就知道还剩多少 */
+        document.title = s.status === 'running' ? T.fmt(ms) + ' · 计时器'
+          : s.status === 'done' ? '时间到！· 计时器'
+            : s.status === 'paused' ? T.fmt(ms) + '（暂停）· 计时器' : '计时器 · 811';
+
+        if (s.status === 'running' && last !== 'running') announce(s.name + '，开始计时');
+        if (s.status === 'done' && last !== 'done') {
+          announce('时间到');
+          if (last === 'running') ring();
+        }
+        if (s.status === 'paused' && last === 'running') announce('已暂停');
+        last = s.status;
+      }
+
+      /* ---------- 操作 ---------- */
+
+      function run(minutes, name, custom) {
+        s = T.select(minutes, name, custom);
+        s = T.start(s);
+        paint();
+      }
+
+      el.presets.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.preset') : null;
+        if (!btn) return;
+        run(+btn.dataset.min, btn.dataset.name, false);
+      });
+
+      el.toggle.addEventListener('click', function () {
+        s = T.toggle(s);
+        paint();
+      });
+
+      el.reset.addEventListener('click', function () {
+        s = T.reset();
+        paint();
+      });
+
+      el.form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var raw = String(el.input.value || '').trim();
+        var n = Number(raw);
+        if (!raw || !isFinite(n) || n < 1 || n > T.MAX_MIN || Math.round(n) !== n) {
+          el.tip.textContent = '填 1–600 的整数分钟';
+          el.tip.classList.add('is-warn');
+          el.input.focus();
+          return;
+        }
+        el.tip.textContent = '';
+        el.tip.classList.remove('is-warn');
+        run(n, '自定义', true);
+      });
+
+      /* 键盘：空格开始 / 暂停，R 重置。焦点在输入框或按钮上时让浏览器自己处理。 */
+      document.addEventListener('keydown', function (e) {
+        var tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === ' ' || e.key === 'Spacebar') {
+          if (s.status === 'idle') return;
+          e.preventDefault();
+          s = T.toggle(s);
+          paint();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          s = T.reset();
+          paint();
+        }
+      });
+
+      /* 外面（作业页顶栏、另一个标签页）改了状态，这里立刻跟上 */
+      T.on(paint);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) paint(); });
+
+      /* 本地也在跑：250ms 一跳，秒数翻得干脆 */
+      setInterval(function () { if (s.status === 'running') paint(); }, 250);
+
+      paint();
+    })();
+  </script>
+</body>
+
+</html>

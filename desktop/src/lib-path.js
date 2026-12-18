@@ -49,6 +49,26 @@ function syncLibDirExists() {
 }
 
 /**
+ * 构建期模块所在的目录（`build/lib/*.mjs`）。
+ * ---------------------------------------------------------------
+ * 作业编辑器的「应用」要重建 `index.json` / `index-produce.json`，用的是
+ * `build/lib/hwk-index.mjs` —— 和 `gen-hwk-index.mjs`、控制台、GitHub Actions
+ * **同一份实现**（它只 import node:fs / node:path，能独立跑）。
+ * 开发态在仓库里；打包后由 extraResources 放到 `resources/build-lib/`。
+ */
+function buildLibDir() {
+  if (process.env.JSD_BUILD_LIB) return path.resolve(process.env.JSD_BUILD_LIB);
+  const app = electronApp();
+  if (app && app.isPackaged) return path.join(process.resourcesPath, 'build-lib');
+  return path.resolve(__dirname, '..', '..', 'build', 'lib');
+}
+
+/** 加载 build/lib 里的一个模块（ESM）。@param {string} name 例如 'hwk-index.mjs' */
+function loadBuildLib(name) {
+  return import(pathToFileURL(path.join(buildLibDir(), name)).href);
+}
+
+/**
  * 加载 sync/lib 里的一个模块（ESM）。
  * @param {string} name 例如 'hwk-schema.mjs'
  */
@@ -56,4 +76,11 @@ function loadSyncLib(name) {
   return import(pathToFileURL(path.join(syncLibDir(), name)).href);
 }
 
-module.exports = { syncLibDir, syncLibDirExists, bundledConfigFile, loadSyncLib };
+module.exports = {
+  syncLibDir,
+  syncLibDirExists,
+  bundledConfigFile,
+  loadSyncLib,
+  buildLibDir,
+  loadBuildLib,
+};

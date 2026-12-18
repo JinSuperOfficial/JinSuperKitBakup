@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="apple-touch-icon" href="../apple-touch-icon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="../lib/theme.js"></script>
+<title>作业图表 · 八年(11)班</title>
+<!--
+  作业图表 /class/charts.html —— 统计可视化单开一页
+  ---------------------------------------------------------------------------
+  四个选项卡，同一份数据、同一个口径（class/hwk-stats.js）：
+    · 条形图：各科作业条数，按「类型」堆叠（作业本 / 试卷 / 错题 / 背诵 / 默写 / 教材 / 普通文字）
+    · 扇形图：各类型占比
+    · 频数直方图：每天作业条数的分布（0 / 1 / 2 / … / 20+）
+    · 箱线图：各科「每天条数」的五数概括
+
+  颜色：HwkStats.palette() 的 50 档色阶（10 个色相 × 5 档明度），
+  图表里用到哪几档就用哪几档，底部把 50 档全列出来。
+
+  图表库：ECharts 5.5.1（Apache-2.0），本地 lib/echarts.min.js —— 不走 CDN。
+  数据：class/data/hwk/index.json + 每天的 hwk-*.json，和报表页同一套读取路径。
+-->
+<style>
+  :root{
+    color-scheme:light;
+    --radius-xs:4px;
+    --radius-sm:6px;
+    --radius-md:8px;
+    --radius-lg:10px;
+    --radius-xl:12px;
+    --radius-pill:999px;
+
+    --bg:#F8F3EC;
+    --paper:#FFFCF7;
+    --paper-2:#FBF6EE;
+    --ink:#2E2A26;
+    --ink-soft:#6B635A;
+    --ink-faint:#9A9188;
+    --oak:#8D6959;
+    --olive:#8E9867;
+    --clay:#D97757;
+    --line:rgba(46,42,38,.12);
+    --line-soft:rgba(46,42,38,.07);
+    --track:rgba(46,42,38,.08);
+    --accent:#3964FE;
+
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Courier New",monospace;
+  }
+  :root[data-appearance="dark"]{
+    color-scheme:dark;
+    --bg:#14120E;
+    --paper:#1B1916;
+    --paper-2:#221F1A;
+    --ink:#EDE7DF;
+    --ink-soft:#A29A8E;
+    --ink-faint:#7A736A;
+    --oak:#B89B85;
+    --olive:#A8B57C;
+    --clay:#E88B6D;
+    --line:rgba(237,231,223,.14);
+    --line-soft:rgba(237,231,223,.08);
+    --track:rgba(237,231,223,.10);
+    --accent:#8CA0FF;
+  }
+
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.68;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{ color:var(--oak); }
+  :focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:var(--radius-xs); }
+
+  .wrap{
+    max-width:940px;
+    margin:0 auto;
+    padding:clamp(20px,4vw,44px) clamp(16px,4vw,30px) clamp(40px,7vw,70px);
+  }
+  .back{
+    display:inline-flex; align-items:center; gap:6px;
+    color:var(--ink-soft); text-decoration:none; font-size:13px; margin-bottom:18px;
+  }
+  .back svg{ width:16px; height:16px; }
+  .back:hover{ color:var(--oak); }
+
+  .top{ display:flex; justify-content:space-between; align-items:flex-start; gap:18px; flex-wrap:wrap; margin-bottom:18px; }
+  .kicker{ margin:0 0 6px; font-family:var(--mono); font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-faint); }
+  h1{ margin:0 0 8px; font-size:clamp(26px,4vw,34px); letter-spacing:-.01em; }
+  .sub{ margin:0; color:var(--ink-soft); font-size:14px; max-width:560px; }
+  .sub code{ font-family:var(--mono); font-size:12.5px; background:var(--paper-2); padding:1px 5px; border-radius:var(--radius-xs); }
+
+  .ranges{ display:inline-flex; background:var(--paper); border:1px solid var(--line); border-radius:var(--radius-md); padding:3px; gap:2px; }
+  .ranges button{
+    border:0; background:transparent; color:var(--ink-soft);
+    font:inherit; font-size:13px; padding:6px 12px; border-radius:var(--radius-sm); cursor:pointer;
+  }
+  .ranges button[aria-pressed="true"]{ background:var(--ink); color:var(--bg); }
+
+  .tabs{ display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 14px; }
+  .tabs button{
+    border:1px solid var(--line); background:var(--paper); color:var(--ink-soft);
+    font:inherit; font-size:13.5px; padding:8px 14px; border-radius:var(--radius-md); cursor:pointer;
+  }
+  .tabs button[aria-selected="true"]{ border-color:var(--accent); color:var(--accent); background:var(--paper); font-weight:600; }
+
+  .card{
+    background:var(--paper); border:1px solid var(--line-soft); border-radius:var(--radius-lg);
+    padding:16px 18px 18px; box-shadow:0 1px 0 rgba(46,42,38,.03);
+  }
+  .card-head{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
+  .card-head h2{ margin:0; font-size:15px; }
+  .hint{ font-size:12.5px; color:var(--ink-faint); }
+
+  .chart{ width:100%; height:min(60vh,500px); min-height:340px; }
+
+  .palette{ display:grid; grid-template-columns:repeat(50,1fr); gap:2px; margin-top:14px; }
+  .palette i{ display:block; height:14px; border-radius:2px; }
+  .palette-legend{ display:flex; justify-content:space-between; margin-top:4px; font-size:11px; color:var(--ink-faint); }
+
+  .state{ font-size:14px; color:var(--ink-faint); }
+
+  .foot{ margin-top:22px; font-size:12.5px; color:var(--ink-faint); line-height:1.8; }
+  .foot code{ font-family:var(--mono); font-size:12px; }
+
+  @media (max-width:640px){
+    .chart{ height:min(56vh,420px); min-height:300px; }
+    .palette{ grid-template-columns:repeat(25,1fr); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+</style>
+<link rel="stylesheet" href="../lib/account.css">
+<script src="../lib/account.js" defer></script>
+  <link rel="stylesheet" href="/lib/footer.css?v=84ad7fcc">
+</head>
+<body>
+<div class="wrap">
+
+  <a class="back" href="/class/report.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M15 5l-7 7 7 7"/>
+    </svg>
+    回 作业报表
+  </a>
+
+  <header class="top">
+    <div>
+      <p class="kicker">Class 8-11 · Charts</p>
+      <h1>作业图表</h1>
+      <p class="sub">
+        条形图 / 扇形图 / 频数直方图 / 箱线图，同一份 <code>class/data/hwk/</code> 数据；
+        颜色是 50 档色阶，越往下越浅。
+      </p>
+    </div>
+    <div class="ranges" role="group" aria-label="时间范围">
+      <button type="button" data-range="all" aria-pressed="true">全部</button>
+      <button type="button" data-range="30" aria-pressed="false">30 天</button>
+      <button type="button" data-range="7" aria-pressed="false">7 天</button>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="图表类型">
+    <button type="button" role="tab" data-tab="bar" aria-selected="true">条形图</button>
+    <button type="button" role="tab" data-tab="pie" aria-selected="false">扇形图</button>
+    <button type="button" role="tab" data-tab="hist" aria-selected="false">频数直方图</button>
+    <button type="button" role="tab" data-tab="box" aria-selected="false">箱线图</button>
+  </div>
+
+  <section class="card" aria-labelledby="chartTitle">
+    <div class="card-head">
+      <h2 id="chartTitle">各科作业条数</h2>
+      <span class="hint" id="chartHint">按类型堆叠</span>
+    </div>
+    <div class="chart" id="chart" role="img" aria-label="作业统计图表"></div>
+    <p class="state" id="state" hidden>还没有可画的数据。</p>
+    <div class="palette" id="palette" aria-hidden="true"></div>
+    <div class="palette-legend"><span>50 档：10 个色相 × 5 档明度（从深到浅）</span><span id="sampleInfo"></span></div>
+  </section>
+
+  <p class="foot">
+    口径：一行 = 一条；类型按作业编辑器写的标记行归类（作业本 / 试卷 / 错题 / 背诵 / 默写 / 教材 / 普通文字）。
+    箱线图用「每个科目每天条数」的五数概括（含 0 条的天）；直方图按每天条数分箱。<br>
+    图表库：ECharts 5.5.1（Apache-2.0），本地 <code>lib/echarts.min.js</code>，不请求任何外部 CDN。
+  </p>
+
+</div>
+
+<script src="../lib/echarts.min.js"></script>
+<script src="hwk-markup.js?v=1"></script>
+<script src="hwk-stats.js?v=1"></script>
+<script>
+(function(){
+  'use strict';
+
+  const S = window.HwkStats;
+  const IDX_PATHS = ['./data/hwk/index.json', '/class/data/hwk/index.json', '/data/hwk/index.json'];
+  const DIRS      = ['./data/hwk/', '/class/data/hwk/', '/data/hwk/'];
+
+  const elChart  = document.getElementById('chart');
+  const elTitle  = document.getElementById('chartTitle');
+  const elHint   = document.getElementById('chartHint');
+  const elState  = document.getElementById('state');
+  const elPal    = document.getElementById('palette');
+  const elInfo   = document.getElementById('sampleInfo');
+
+  const TITLES = {
+    bar:  ['各科作业条数', '按类型堆叠；横条越长 = 留得越多'],
+    pie:  ['各类型占比', '一条作业算一条；认不出的算「普通文字」'],
+    hist: ['每天作业条数的分布', '横轴 = 一天的条数（分箱），纵轴 = 有多少天'],
+    box:  ['各科每天条数的箱线图', '箱 = 中间 50%，线 = 中位数，须 = 最小/最大（含 0 条的天）'],
+  };
+
+  let records = [];
+  let range = 'all';
+  let tab = 'bar';
+  let chart = null;
+
+  function pad2(n){ return n < 10 ? '0' + n : String(n); }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c])); }
+
+  async function getJSON(url){
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return JSON.parse(String(await res.text()).replace(/,\s*([}\]])/g, '$1'));
+  }
+  async function firstJSON(paths){
+    let lastErr = null;
+    for (const url of paths){
+      try { return await getJSON(url); } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('读不到');
+  }
+
+  async function load(){
+    const index = await firstJSON(IDX_PATHS);
+    const list = Array.isArray(index) ? index : (index && Array.isArray(index.entries) ? index.entries : []);
+    const files = list
+      .map((e) => (typeof e === 'string' ? { name: e } : e))
+      .filter((e) => e && typeof e.name === 'string' && /^hwk-.+\.json$/.test(e.name));
+    if (!files.length) return [];
+
+    const base = DIRS.find((b) => true); /* 先试 ./data/hwk/，失败再退其它基准 */
+    const got = [];
+    for (const f of files){
+      let rec = null;
+      for (const b of [base].concat(DIRS)){
+        try { rec = await getJSON(b + f.name); break; } catch (e) { /* 换下一条 */ }
+      }
+      if (!rec || typeof rec !== 'object') continue;
+      rec.date = rec.date || f.date || f.name.replace(/^hwk-/, '').replace(/\.json$/, '');
+      got.push(rec);
+    }
+    return got.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  }
+
+  function cssVar(name){
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function baseOption(){
+    const ink = cssVar('--ink') || '#2E2A26';
+    const soft = cssVar('--ink-soft') || '#6B635A';
+    const line = cssVar('--line') || 'rgba(46,42,38,.12)';
+    return {
+      backgroundColor: 'transparent',
+      textStyle: { color: ink, fontFamily: cssVar('--sans') || 'sans-serif' },
+      tooltip: {
+        backgroundColor: cssVar('--paper') || '#fff',
+        borderColor: line,
+        textStyle: { color: ink, fontSize: 12 },
+      },
+      legend: { bottom: 0, type: 'scroll', textStyle: { color: soft, fontSize: 12 } },
+      grid: { left: 74, right: 26, top: 26, bottom: 62 },
+      xAxis: { axisLine: { lineStyle: { color: line } }, splitLine: { lineStyle: { color: line } }, axisLabel: { color: soft } },
+      yAxis: { axisLine: { lineStyle: { color: line } }, splitLine: { lineStyle: { color: line } }, axisLabel: { color: soft } },
+    };
+  }
+
+  function drawBar(agg){
+    const pal = S.palette();
+    const subjects = agg.subjects.map((s) => s.name);
+    const types = agg.types.map((t) => t.type);
+    const series = types.map((t, i) => ({
+      name: t,
+      type: 'bar',
+      stack: 'total',
+      barMaxWidth: 20,
+      itemStyle: { color: pal[(i * 5 + 2) % pal.length], borderRadius: [0, 3, 3, 0] },
+      emphasis: { focus: 'series' },
+      data: subjects.map((name) => (agg.subjectMap[name] && agg.subjectMap[name].byType[t]) || 0),
+    }));
+    const opt = baseOption();
+    Object.assign(opt, {
+      tooltip: { ...opt.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { ...opt.xAxis, type: 'value', minInterval: 1 },
+      yAxis: { ...opt.yAxis, type: 'category', data: subjects, axisTick: { show: false } },
+      series,
+    });
+    return opt;
+  }
+
+  function drawPie(agg){
+    const pal = S.palette();
+    const data = agg.types.map((t, i) => ({
+      name: t.type,
+      value: t.count,
+      itemStyle: { color: pal[(i * 5) % pal.length] },
+    }));
+    const opt = baseOption();
+    return {
+      ...opt,
+      tooltip: { ...opt.tooltip, trigger: 'item', formatter: '{b}：{c} 条（{d}%）' },
+      legend: { ...opt.legend, type: 'scroll', bottom: 0 },
+      series: [{
+        type: 'pie',
+        radius: ['38%', '66%'],
+        center: ['50%', '46%'],
+        itemStyle: { borderColor: cssVar('--paper') || '#fff', borderWidth: 2, borderRadius: 4 },
+        label: { color: cssVar('--ink') || '#2E2A26', fontSize: 12, formatter: '{b} {d}%' },
+        data,
+      }],
+    };
+  }
+
+  function drawHist(agg){
+    const pal = S.palette();
+    const h = agg.histogram;
+    const opt = baseOption();
+    Object.assign(opt, {
+      tooltip: { ...opt.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (p) => p[0].axisValue + ' 条：' + p[0].value + ' 天' },
+      xAxis: { ...opt.xAxis, type: 'category', data: h.labels, axisTick: { show: false } },
+      yAxis: { ...opt.yAxis, type: 'value', minInterval: 1 },
+      series: [{
+        type: 'bar',
+        barMaxWidth: 34,
+        data: h.counts.map((v, i) => ({ value: v, itemStyle: { color: pal[(i * 4 + 2) % pal.length], borderRadius: [4, 4, 0, 0] } })),
+      }],
+    });
+    return opt;
+  }
+
+  function drawBox(agg){
+    const pal = S.palette();
+    const boxes = agg.boxplot;
+    const opt = baseOption();
+    Object.assign(opt, {
+      tooltip: {
+        ...opt.tooltip,
+        trigger: 'item',
+        formatter: (p) => {
+          const v = p.value || [];
+          return esc(p.name) + '<br>最小 ' + v[1] + ' · Q1 ' + v[2] + ' · 中位 ' + v[3] + ' · Q3 ' + v[4] + ' · 最大 ' + v[5];
+        },
+      },
+      xAxis: { ...opt.xAxis, type: 'category', data: boxes.map((b) => b.name), axisTick: { show: false } },
+      yAxis: { ...opt.yAxis, type: 'value', minInterval: 1 },
+      series: [{
+        type: 'boxplot',
+        boxWidth: ['22%', '46%'],
+        itemStyle: { color: pal[2], borderColor: pal[9], borderWidth: 1.4 },
+        data: boxes.map((b, i) => ({
+          name: b.name,
+          value: [b.min, b.q1, b.median, b.q3, b.max],
+          itemStyle: { color: pal[(i * 5) % pal.length], borderColor: pal[(i * 5 + 1) % pal.length] },
+        })),
+      }],
+    });
+    return opt;
+  }
+
+  function draw(){
+    if (!chart) return;
+    const list = S.filterRange(records, range);
+    const agg = S.aggregate(list);
+
+    elTitle.textContent = TITLES[tab][0];
+    elHint.textContent = TITLES[tab][1];
+    elInfo.textContent = '样本：' + agg.averages.days + ' 天 · ' + agg.averages.items + ' 条 · ' + agg.averages.subjects + ' 科';
+
+    const empty = agg.averages.items === 0;
+    elState.hidden = !empty;
+    elChart.style.display = empty ? 'none' : '';
+    if (empty){ chart.clear(); return; }
+
+    const opt = tab === 'bar' ? drawBar(agg)
+      : tab === 'pie' ? drawPie(agg)
+      : tab === 'hist' ? drawHist(agg)
+      : drawBox(agg);
+    chart.setOption(opt, true);
+    chart.resize();
+  }
+
+  function initPalette(){
+    const pal = S.palette();
+    elPal.innerHTML = pal.map((c) => '<i style="background:' + c + '"></i>').join('');
+  }
+
+  function setTab(next){
+    tab = next;
+    document.querySelectorAll('.tabs button').forEach((b) => {
+      b.setAttribute('aria-selected', b.getAttribute('data-tab') === tab ? 'true' : 'false');
+    });
+    draw();
+  }
+
+  document.querySelectorAll('.tabs button').forEach((btn) => {
+    btn.addEventListener('click', () => setTab(btn.getAttribute('data-tab')));
+  });
+  document.querySelectorAll('.ranges button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      range = btn.getAttribute('data-range');
+      document.querySelectorAll('.ranges button').forEach((b) => {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      draw();
+    });
+  });
+
+  initPalette();
+  chart = echarts.init(elChart, null, { renderer: 'canvas' });
+  window.addEventListener('resize', () => chart.resize());
+
+  /* 明暗切换（theme.js 写 data-appearance）也要重画一次，坐标轴颜色跟着换 */
+  new MutationObserver(() => draw()).observe(document.documentElement, {
+    attributes: true, attributeFilter: ['data-appearance'],
+  });
+
+  load().then((list) => {
+    records = list;
+    draw();
+  }).catch((err) => {
+    elState.hidden = false;
+    elState.textContent = '出错了：' + (err && err.message ? err.message : err);
+  });
+})();
+</script>
+
+  <!-- @footer:start · 由 build/gen-footer.mjs 生成，别手改 -->
+  <footer class="mf" role="contentinfo" aria-label="站点页脚">
+    <nav class="mf-cols" aria-label="JinSuper 站点导航">
+      <section class="mf-col">
+        <h2>核心产品<span>Products</span></h2>
+        <ul>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper Desktop</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper For Android</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper SmartDock</a></li>
+          <li><a href="https://www.jinsuper.cn/download.html" target="_blank" rel="noopener">JinSuper HomeworkEditor</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>平台与网络<span>Platforms</span></h2>
+        <ul>
+          <li><a href="https://www.jinsuper.cn" target="_blank" rel="noopener">JINSUPER CN</a></li>
+          <li><a href="https://github.jinsuper.cn" target="_blank" rel="noopener">JINSUPER Global</a></li>
+          <li><a href="https://jinsuper.cn" target="_blank" rel="noopener">JinSuper SYNC</a></li>
+          <li><a href="https://demo.jinsuper.cn" target="_blank" rel="noopener">JinSuper DEMO</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>AI 与开发者服务<span>Developer &amp; API</span></h2>
+        <ul>
+          <li><a href="https://tts.jinsuper.cn" target="_blank" rel="noopener">JinSuper Text-to-Speech</a></li>
+          <li><a href="https://tts.jinsuper.cn/v1" target="_blank" rel="noopener">JinSuper TTS API Server</a></li>
+        </ul>
+      </section>
+
+      <section class="mf-col">
+        <h2>开源项目<span>Open Source</span></h2>
+        <ul>
+          <li><a href="https://github.com/JinSuperOfficial/Line-Bridge" target="_blank" rel="noopener">Line Bridge (Game Software)</a></li>
+          <li><a href="https://github.com/JinSuperOfficial/better-theme" target="_blank" rel="noopener">BetterThemeSkills (Agent Productions)</a></li>
+          <li><a href="https://github.com/JinSuperOfficial/" target="_blank" rel="noopener">其他产品</a></li>
+        </ul>
+      </section>
+    </nav>
+
+    <div class="mf-legal">
+      <p>
+        ©Copyright 2026 金旭 (JinSuper™ Productions). All Rights Reserved.
+        <span class="mf-sep" aria-hidden="true">·</span>
+        <a href="/docs/terms.html">用户协议</a>
+      </p>
+    </div>
+  </footer>
+  <!-- @footer:end -->
+
+</body>
+</html>

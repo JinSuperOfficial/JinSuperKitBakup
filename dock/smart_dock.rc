@@ -1,0 +1,33 @@
+/* dock/smart_dock.rc —— 悬浮窗的图标与版本信息（windres 编译后链进 exe） */
+#include <winver.h>
+
+1 ICON "icon/smart_dock.ico"
+101 RCDATA "open-system.html"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     1,0,0,0
+PRODUCTVERSION  1,0,0,0
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       0x0L
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName",      "JinSuper"
+            VALUE "FileDescription",  "JinSuper 智慧悬浮窗"
+            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "InternalName",     "smart_dock"
+            VALUE "OriginalFilename", "smart_dock.exe"
+            VALUE "ProductName",      "JinSuper 智控班级"
+            VALUE "ProductVersion",   "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END

@@ -56,6 +56,8 @@
 
       <div class="actions">
         <button class="btn primary" id="btnSave" type="button">保存到本地</button>
+        <button class="btn" id="btnApply" type="button"
+                title="写进内置静态站点副本（<安装目录>/resources/site/class/data/hwk），离线浏览就能看到">应用</button>
         <button class="btn" id="btnSync" type="button">同步到云端</button>
         <span class="status" id="status"></span>
       </div>
@@ -64,9 +66,32 @@
     <aside class="right">
       <div class="grp-h"><h2>本机已有</h2><em id="count"></em></div>
       <ul class="days" id="days"></ul>
-      <p class="tip" id="tip">编辑内容先存在这台机器上（userData/hwk），联网后点「同步到云端」，家里 <code>部署.cmd sync pull</code> 就能取到。</p>
+      <p class="tip" id="tip">编辑内容先存在这台机器上（userData/hwk）。点「应用」会写进随包的内置站点副本（<code>…/resources/site/class/data/hwk</code>），离线浏览时看到的就是它；联网后点「同步到云端」，家里 <code>部署.cmd sync pull</code> 就能取到。</p>
     </aside>
   </main>
+
+  <!-- 常用内容：模板 → 控件 → 预览 → 插入（标记行） -->
+  <div class="modal" id="tplModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="tplTitle">
+      <div class="modal-h">
+        <h3 id="tplTitle">常用内容</h3>
+        <button class="icon" type="button" id="tplClose" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
+        </button>
+      </div>
+      <div class="tpl-list" id="tplList"></div>
+      <div class="tpl-form" id="tplForm"></div>
+      <div class="tpl-preview"><span class="ic" id="tplIcon"></span><span id="tplPreview"></span></div>
+      <div class="modal-f">
+        <span class="f-hint">页码留空或相同只显示一个，倒着写会自动排成小-大；小题按 1. 2. 排序。</span>
+        <span class="sp"></span>
+        <button class="btn" type="button" id="tplCancel">取消</button>
+        <button class="btn primary" type="button" id="tplInsert">插入</button>
+      </div>
+    </div>
+  </div>
 </body>
+<script src="format.js"></script>
+<script src="presets.js"></script>
 <script src="hwk.js"></script>
 </html>

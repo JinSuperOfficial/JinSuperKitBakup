@@ -177,10 +177,52 @@ window.SITE_INDEX = {
               "dir": true,
               "children": [
                 {
+                  "name": "backups/",
+                  "dir": true,
+                  "children": [],
+                  "count": 132
+                },
+                {
+                  "name": ".state.json"
+                },
+                {
                   "name": "hwk-n261010.json"
                 },
                 {
                   "name": "hwk-n261017.json"
+                },
+                {
+                  "name": "hwk-n261023.json"
+                },
+                {
+                  "name": "hwk-n261030.json"
+                },
+                {
+                  "name": "hwk-n261106.json"
+                },
+                {
+                  "name": "hwk-n261110.json"
+                },
+                {
+                  "name": "hwk-n261117.json"
+                },
+                {
+                  "name": "hwk-n261120.json"
+                },
+                {
+                  "name": "hwk-n261123.json"
+                },
+                {
+                  "name": "hwk-n261124.json"
+                },
+                {
+                  "name": "hwk-n261125.json"
+                },
+                {
+                  "name": "hwk-n261126.json"
+                },
+                {
+                  "name": "hwk-n261127.json"
                 },
                 {
                   "name": "index.json"
@@ -206,15 +248,30 @@ window.SITE_INDEX = {
               ]
             },
             {
+              "name": "account-api.php"
+            },
+            {
               "name": "homework.json"
             },
             {
               "name": "index-produce.json"
+            },
+            {
+              "name": "msg-api.php"
+            },
+            {
+              "name": "roster.json"
             }
           ]
         },
         {
+          "name": "charts.html"
+        },
+        {
           "name": "classtable.html"
+        },
+        {
+          "name": "clocky.html"
         },
         {
           "name": "english.html"
@@ -223,10 +280,40 @@ window.SITE_INDEX = {
           "name": "function.html"
         },
         {
+          "name": "homework-ui.css"
+        },
+        {
+          "name": "homework-ui.js"
+        },
+        {
           "name": "homework.html"
         },
         {
+          "name": "hw-timer.js"
+        },
+        {
+          "name": "hwk-markup.js"
+        },
+        {
+          "name": "hwk-stats.js"
+        },
+        {
           "name": "index.html"
+        },
+        {
+          "name": "pick.html"
+        },
+        {
+          "name": "random-stage.css"
+        },
+        {
+          "name": "random-stage.js"
+        },
+        {
+          "name": "random.html"
+        },
+        {
+          "name": "report.html"
         },
         {
           "name": "run.html"
@@ -260,6 +347,9 @@ window.SITE_INDEX = {
         },
         {
           "name": "sitemap.html"
+        },
+        {
+          "name": "terms.html"
         }
       ]
     },
@@ -267,6 +357,21 @@ window.SITE_INDEX = {
       "name": "lib/",
       "dir": true,
       "children": [
+        {
+          "name": "account.css"
+        },
+        {
+          "name": "account.js"
+        },
+        {
+          "name": "echarts.LICENSE.txt"
+        },
+        {
+          "name": "echarts.min.js"
+        },
+        {
+          "name": "footer.css"
+        },
         {
           "name": "icons.js"
         },
@@ -651,6 +756,9 @@ window.SITE_INDEX = {
     },
     {
       "name": "author.png"
+    },
+    {
+      "name": "download.html"
     },
     {
       "name": "favicon.svg"

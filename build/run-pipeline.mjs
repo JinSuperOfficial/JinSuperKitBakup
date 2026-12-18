@@ -74,6 +74,12 @@ const flags = {};
 for (const f of JOB_FLAGS) if (has('--' + f.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()))) flags[f] = true;
 const port = argOf('--port', null);
 if (port) flags.port = Number(port);
+/* 作业同步：带值的参数（控制台通过 jobs.startJob 传过来） */
+for (const f of ['from', 'out']) {
+  const v = argOf('--' + f, null);
+  if (v) flags[f] = v;
+}
+if (has('--force')) flags.force = true;
 
 const write = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
 

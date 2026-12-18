@@ -10,5 +10,6 @@
       "label": "自有域名",
       "domains": ["jinsuper.cn", "www.jinsuper.cn"]
     }
-  ]
+  ],
+  "note": "热铁盒里每个 site 都是独立的一份存储：改这里等于决定「要往哪几个站传」。outdir 缺省是 rth-host.json 的 dist/；写了 outdir 的站只传那个目录（目前只有作业专用域名，它是外壳站）。shell:true 的站不参与控制台的『与云端比对』。"
 }

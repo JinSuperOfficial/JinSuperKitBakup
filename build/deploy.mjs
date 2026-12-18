@@ -157,8 +157,12 @@ if (UNC_CWD && isBatch) {
   process.exit(1);
 }
 
-/** 把 dist/ 传到一个站点上：true 成功 · false 失败 · 'fatal' 起不来（重试没意义） */
-function uploadOnce(site) {
+/**
+ * 把产物传到一个站点上：true 成功 · false 失败 · 'fatal' 起不来（重试没意义）
+ * @param {string} site  站点域名（热铁盒里那个站的名字）
+ * @param {string} [outdir] 该站要传的目录（**相对项目根**）；不给就用 rth-host.json 的 outdir（dist/）
+ */
+function uploadOnce(site, outdir) {
   const args = [
     'run', '--allow-all',
     '--env-file=.env',
@@ -166,6 +170,11 @@ function uploadOnce(site) {
     'deploy',
     '--site', site,
   ];
+  /* 有些站（作业专用域名）只需要一个小目录：rth-sites.json 里写了 outdir 就传它。
+     不传的话 CLI 会用 rth-host.json 的 outdir —— 那会把整站 86MB 也发过去。
+     ⚠ 这个参数**只认相对路径**（绝对路径会报 `outdir must be a relative path`），
+     所以调用方传进来的是相对 projectRoot 的路径，而 cwd 也正好是 projectRoot。 */
+  if (outdir) args.push('--outdir', outdir);
 
   /* 只有 .cmd/.bat 才需要经 cmd 起（Node 20+ 也不能直接起批处理）；
      真 exe 直接起 —— 这样 UNC 当前目录也能用（cmd.exe 会把它丢掉）。
@@ -193,15 +202,19 @@ function uploadOnce(site) {
 
 /** 带重试地上传一个站点。上传是幂等的，重跑安全。 */
 function uploadSite(site, index) {
+  const entry = sites.find((s) => s.site === site) || { site };
+  /* CLI 要相对路径：这里算好（dist-homework 就在项目根下），绝对路径会被它直接拒绝 */
+  const outdir = entry.outdir ? path.relative(projectRoot, path.resolve(projectRoot, String(entry.outdir))) : '';
   const tries = NO_RETRY ? 1 : 3;
   console.log(`\n──── [${index}/${sites.length}] ${site} ${'─'.repeat(Math.max(0, 40 - site.length))}`);
+  if (outdir) log(`只传这个目录：${outdir}（${entry.shell ? '外壳站' : '自定义 outdir'}）`);
 
   for (let n = 1; n <= tries; n++) {
     if (n > 1) {
       console.log('');
       warn(`「${site}」第 ${n}/${tries} 次重试`);
     }
-    const r = uploadOnce(site);
+    const r = uploadOnce(site, outdir);
     if (r === true) {
       ok(`${site} 上传完成`);
       return true;

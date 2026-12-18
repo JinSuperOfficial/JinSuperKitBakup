@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>八年(11)班作业</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.svg">
+<!-- 作业专用域名（homework.jinsuper.cn）的外壳页
+     ----------------------------------------------------------------
+     这个文件**只部署到作业专用域名**，不放进主站。它干的事只有一件：
+     顶部一条细细的身份条 + 一整页 iframe，把主站的作业页框进来。
+
+     为什么用 iframe 而不是复制一份作业页：
+       · 作业数据（class/data/hwk/）只在主站一处；iframe 永远看到最新那份，
+         不会出现"两个域名两份作业"的鬼事故；
+       · 勾选框的 localStorage 跟主站的 origin 走，同学在哪个域名打勾都算数；
+       · 这里没有第二套渲染逻辑，作业页改样式，这个域名跟着变。
+
+     设计（better-theme 规范）：近白底 + 一点 DeepSeek 蓝做身份；
+     不用渐变、不引外部字体 / CDN / 第三方库；圆角 ≤12px；动效 240ms 且有
+     prefers-reduced-motion 兜底；系统暗色时外壳和里面的页面一起转暗。
+
+     说明：这个页面刻意**没有大标题** —— 大标题在框里面的作业页上（那里本来就是
+     全站最大的字），外壳再放一个只会打架。它能被替换的只有"框"的手感。
+     ---------------------------------------------------------------- -->
+<style>
+  :root{
+    color-scheme: light dark;
+
+    --bg:#F5F7FC;
+    --paper:#FFFFFF;
+    --ink:#101426;
+    --soft:#5B6478;
+    --line:rgba(16,20,38,.08);
+    --line-strong:rgba(16,20,38,.14);
+    --accent:#4D6BFE;
+
+    /* 圆角：跟全站一套（窗口/主面板 ≤12px，控件 6–8px） */
+    --r-card:12px;
+    --r-ctl:7px;
+
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0B0E17;
+      --paper:#121722;
+      --ink:#E9ECF5;
+      --soft:#9AA3B8;
+      --line:rgba(233,236,245,.10);
+      --line-strong:rgba(233,236,245,.18);
+      --accent:#7C93FF;
+    }
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  html,body{height:100%}
+  body{
+    display:flex;
+    flex-direction:column;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:14px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    /* 顶上那 2px 蓝线：这页唯一的"签名"，像浏览器标签页的强调色 */
+    border-top:2px solid var(--accent);
+  }
+
+  /* ---------- 身份条 ---------- */
+  .bar{
+    flex:none;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    min-height:52px;
+    padding:6px 18px;
+    padding-top:calc(6px + env(safe-area-inset-top, 0px));
+    border-bottom:1px solid var(--line);
+    background:var(--paper);
+  }
+  .brand{
+    display:inline-flex;
+    align-items:center;
+    gap:9px;
+    min-width:0;
+  }
+  /* 蓝色小方块 = 这页的标记，不用 emoji、不用图片 */
+  .mark{
+    width:9px; height:9px;
+    flex:none;
+    border-radius:3px;
+    background:var(--accent);
+  }
+  .brand b{
+    font-size:15px;
+    font-weight:700;
+    letter-spacing:.01em;
+    white-space:nowrap;
+  }
+  .brand .sep{
+    width:1px; height:13px;
+    background:var(--line-strong);
+    flex:none;
+  }
+  .brand em{
+    font-style:normal;
+    font-size:12.5px;
+    letter-spacing:.14em;
+    color:var(--soft);
+    white-space:nowrap;
+  }
+
+  /* 「在主站打开」：次要动作，不抢眼；触摸目标 ≥44px */
+  .open{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    min-height:36px;
+    padding:0 10px;
+    border:1px solid transparent;
+    border-radius:var(--r-ctl);
+    color:var(--soft);
+    font-size:13px;
+    text-decoration:none;
+    white-space:nowrap;
+    transition:color .18s ease, border-color .18s ease, background .18s ease;
+  }
+  .open svg{ width:13px; height:13px; flex:none; }
+  .open:hover{ color:var(--ink); border-color:var(--line-strong); }
+  .open:active{ transform:translateY(1px); }
+  .open:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+  /* ---------- 框 ---------- */
+  .frame{
+    flex:1;
+    min-height:0;
+    padding:14px 18px 18px;
+    padding-bottom:calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .card{
+    height:100%;
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:var(--r-card);
+    overflow:hidden;                       /* 让 iframe 的直角被卡片圆角裁掉 */
+    box-shadow:0 1px 2px rgba(15,23,42,.04), 0 24px 48px -34px rgba(15,23,42,.18);
+    animation:rise .24s ease-out both;
+  }
+  @media (prefers-color-scheme: dark){
+    .card{ box-shadow:0 1px 2px rgba(0,0,0,.40), 0 24px 48px -34px rgba(0,0,0,.70); }
+  }
+  @keyframes rise{
+    from{ opacity:0; transform:translate3d(0,6px,0); }
+    to{ opacity:1; transform:none; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .card{ animation:none; }
+    .open, .open:active{ transition:none; transform:none; }
+  }
+
+  iframe{
+    display:block;
+    width:100%;
+    height:100%;
+    border:0;
+    background:var(--paper);
+  }
+
+  /* 键盘用户：Tab 第一站先给一条"跳到作业"的跳转链接 */
+  .skip{
+    position:absolute;
+    left:-9999px;
+    top:0;
+    z-index:2;
+    padding:8px 12px;
+    background:var(--accent);
+    color:#FFFFFF;
+    border-radius:0 0 var(--r-ctl) 0;
+    font-size:13px;
+    text-decoration:none;
+  }
+  .skip:focus{ left:0; }
+
+  noscript p{
+    padding:12px 18px;
+    color:var(--soft);
+    font-size:13px;
+  }
+  noscript a{ color:var(--accent); }
+
+  /* ---------- 手机：框贴边，别浪费那点宽度 ---------- */
+  @media (max-width:767px){
+    .bar{ min-height:48px; padding-left:12px; padding-right:12px; }
+    .brand b{ font-size:14px; }
+    .brand em{ display:none; }             /* 窄屏只留班名，别挤 */
+    .brand .sep{ display:none; }
+    .open{ min-height:40px; padding:0 8px; }
+    .frame{ padding:0; }
+    .card{ border-radius:0; border-left:0; border-right:0; border-bottom:0; box-shadow:none; }
+  }
+</style>
+</head>
+<body>
+
+<a class="skip" href="#hw">跳到作业内容</a>
+
+<header class="bar">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <b>八年(11)班</b>
+    <span class="sep" aria-hidden="true"></span>
+    <em>作业</em>
+  </div>
+  <a class="open" id="openMain" href="https://www.jinsuper.cn/class/homework.html" target="_blank" rel="noopener">
+    在主站打开
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M7 17 17 7"/>
+      <path d="M9 7h8v8"/>
+    </svg>
+  </a>
+</header>
+
+<noscript><p>作业内容是一个 iframe，需要 JavaScript。
+  直接打开：<a href="https://www.jinsuper.cn/class/homework.html">www.jinsuper.cn/class/homework.html</a></p></noscript>
+
+<main class="frame">
+  <div class="card">
+    <iframe id="hw" title="八年(11)班作业"
+            src="https://www.jinsuper.cn/class/homework.html?skin=deepseek"></iframe>
+  </div>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  /* 把外壳自己的 query 透传给作业页，省得为了换个外观还要改代码：
+       /?theme=dark         → 作业页 ?skin=deepseek&theme=dark
+       /?skin=off           → 不要 DeepSeek 皮肤
+       /?layout=two         → 双栏（手机上作业页自己会退回单栏） */
+  try{
+    var q = new URLSearchParams(location.search || '');
+    var p = new URLSearchParams();
+    p.set('skin', q.get('skin') || 'deepseek');
+    ['theme','appearance','accent','layout'].forEach(function(k){
+      var v = q.get(k);
+      if(v) p.set(k, v);
+    });
+    var base = 'https://www.jinsuper.cn/class/homework.html';
+    var url = base + '?' + p.toString();
+    var frame = document.getElementById('hw');
+    if(frame && frame.getAttribute('src') !== url) frame.setAttribute('src', url);
+    var open = document.getElementById('openMain');
+    if(open) open.setAttribute('href', url);          /* 「在主站打开」也带同样的参数 */
+  }catch(e){ /* 老浏览器：保持 HTML 里那个默认 src，功能不受影响 */ }
+})();
+</script>
+</body>
+</html>
